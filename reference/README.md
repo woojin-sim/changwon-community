@@ -1,6 +1,6 @@
 # reference — 이전 서비스(MIDHIGH) 참고 자료
 
-이 폴더는 **읽기 전용 참고 자료**입니다. 창원 부동산 커뮤니티(가칭 창부장)의 실행 대상이 아닙니다.
+이 폴더는 **읽기 전용 참고 자료**입니다. 창원 부동산 커뮤니티(창부대로)의 실행 대상이 아닙니다.
 
 - 빌드·타입 검사·ESLint 대상이 아닙니다(`tsconfig.json` `exclude`, `eslint.config.mjs` `globalIgnores`).
 - `supabase/migrations/` 가 아니므로 `npm run db:*` 가 읽지 않습니다.

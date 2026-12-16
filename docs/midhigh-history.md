@@ -1,6 +1,6 @@
 > **참고 기록 전용 — 실행 지침이 아닙니다.**
 > 이 문서는 이전 서비스(MIDHIGH)의 README 개발 이력입니다. 재사용할 코드를 파악하기 위한 기록으로만 보존하며,
-> 여기에 적힌 정책·DB 상태·SQL 적용 이력·검증 결과는 창원 부동산 커뮤니티(가칭 창부장)에 적용되지 않습니다.
+> 여기에 적힌 정책·DB 상태·SQL 적용 이력·검증 결과는 창원 부동산 커뮤니티(창부대로)에 적용되지 않습니다.
 > 실행 지침은 `AGENTS.md`, `.github/copilot-instructions.md`, `.github/instructions/` 를 따릅니다.
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).

@@ -4,7 +4,7 @@
 export type BrandConfig = {
   /** 저장소·패키지 식별명(코드 식별자용, 사용자에게 노출하지 않는다) */
   projectId: string;
-  /** 사용자에게 보이는 서비스 이름. 공식 브랜드명은 미확정이며 현재는 가칭이다. */
+  /** 사용자에게 보이는 서비스 이름. 공식 브랜드명은 "창부대로"로 확정되었다. */
   displayName: string;
   /** 공식 브랜드명 확정 여부 */
   nameConfirmed: boolean;
@@ -42,13 +42,13 @@ export type BrandConfig = {
   };
 };
 
-const displayName = "창부장";
+const displayName = "창부대로";
 const description = "창원 지역 부동산 정보를 나누는 커뮤니티";
 
 export const BRAND: BrandConfig = {
   projectId: "changwon-community",
   displayName,
-  nameConfirmed: false,
+  nameConfirmed: true,
   englishName: null,
   description,
   slogan: null,

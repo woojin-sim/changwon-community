@@ -35,7 +35,7 @@ STEP 02 에서 MIDHIGH 전용 기능(교사 인증·익명·교사 전용)의 �
 
 ## 기타
 - `src/app/privacy/page.tsx`: 초안 상태(noindex). 신규 서비스의 수집 항목·소셜 로그인 기준으로 재작성하고 법적 검토 필요(`<Todo>` 표시).
-- 로고·슬로건·영문 서비스명·도메인·고객지원 이메일은 미확정(`src/config/brand.ts` 의 null). 디자인 STEP 에서 확정.
+- 로고·슬로건·영문 서비스명·도메인·고객지원 이메일은 미확정(`src/config/brand.ts` 의 null). 서비스명은 STEP 03 에서 "창부대로"로 확정. 디자인 STEP 에서 나머지를 확정.
 - `reference/midhigh-scripts/*.test.mjs` 는 이전 소스를 전제로 하므로 재사용하려면 신규 구조에 맞게 다시 작성한다.
 - 테스트 계정·시험 환경 스크립트(`reference/midhigh-scripts/setup-test-env.ps1` 등)는 신규 환경 구성 후 새로 작성한다.
 
