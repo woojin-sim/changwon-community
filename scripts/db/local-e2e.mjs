@@ -58,9 +58,9 @@ if (!anonKey || !serviceKey) {
 }
 const base = apiUrl.origin;
 
-const preState = psql('select (select count(*) from auth.users) || \'/\' || (select count(*) from public.admin_roles) || \'/\' || (select count(*) from public.admin_audit_logs)');
-if (preState !== '0/0/0') {
-  console.error(`BLOCKED: 로컬 DB 에 기존 데이터가 있습니다(users/roles/audit=${preState}). 기존 데이터를 건드리지 않기 위해 중단합니다.`);
+const preState = psql('select (select count(*) from auth.users) || \'/\' || (select count(*) from public.admin_roles) || \'/\' || (select count(*) from public.admin_audit_logs) || \'/\' || (select count(*) from public.profiles)');
+if (preState !== '0/0/0/0') {
+  console.error(`BLOCKED: 로컬 DB 에 기존 데이터가 있습니다(users/roles/audit/profiles=${preState}). 기존 데이터를 건드리지 않기 위해 중단합니다.`);
   process.exit(2);
 }
 
@@ -205,6 +205,78 @@ try {
   res = await call('GET', `/rest/v1/admin_roles?user_id=eq.${target.id}&select=granted_by,revoked_by,revoked_at`, { key: serviceKey });
   const row = Array.isArray(res.json) ? res.json[0] : null;
   check('해제된 행 유지 + granted_by/revoked_by 만 NULL 로 정리', Boolean(row) && row.granted_by === null && row.revoked_by === null && row.revoked_at !== null, JSON.stringify(row));
+
+  // STEP 06: 회원 프로필 — 실제 로컬 JWT 로 PostgREST 경로를 검증한다.
+  const alice = await createUser('alice');
+  const bob = await createUser('bob');
+  const aliceToken = await signIn(alice);
+  const bobToken = await signIn(bob);
+  res = await call('GET', '/rest/v1/profiles?select=id');
+  check('프로필: 비회원(anon 키) 조회 차단', denied(res), `HTTP ${res.status}`);
+  res = await call('POST', '/rest/v1/rpc/ensure_my_profile', { body: {} });
+  check('프로필: 비회원 ensure_my_profile 호출 차단', unreachable(res) || res.status === 401, `HTTP ${res.status}`);
+  res = await call('POST', '/rest/v1/rpc/ensure_my_profile', { token: aliceToken, body: {} });
+  check('프로필: 회원 ensure_my_profile 로 행 생성(닉네임 NULL·active)', res.status === 200 && res.json?.id === alice.id && res.json?.nickname === null && res.json?.status === 'active', `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('POST', '/rest/v1/rpc/ensure_my_profile', { token: aliceToken, body: {} });
+  check('프로필: ensure_my_profile 반복 호출은 멱등', res.status === 200 && res.json?.id === alice.id);
+  res = await call('POST', '/rest/v1/rpc/ensure_my_profile', { token: bobToken, body: {} });
+  check('프로필: 두 번째 회원 프로필 생성', res.status === 200 && res.json?.id === bob.id);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}&select=id,nickname`, { token: aliceToken, body: { nickname: '앨리스_창원' }, prefer: 'return=representation' });
+  check('프로필: 본인 닉네임 최초 설정 성공', res.status === 200 && res.json?.[0]?.nickname === '앨리스_창원', `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${bob.id}`, { token: bobToken, body: { nickname: '앨리스_창원' } });
+  check('프로필: 중복 닉네임 거부(23505/409)', res.status === 409 && res.json?.code === '23505', `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${bob.id}`, { token: bobToken, body: { nickname: 'admin_bob' } });
+  check('프로필: 예약어 닉네임 거부(23514)', res.json?.code === '23514', `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}`, { token: aliceToken, body: { nickname: '다른이름' } });
+  check('프로필: 설정된 닉네임 임의 변경 차단(42501)', denied(res), `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}`, { token: aliceToken, body: { nickname_changed_at: null } });
+  check('프로필: 닉네임 변경 시각 자기 초기화 차단', denied(res), `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('GET', '/rest/v1/profiles?select=nickname_set_at', { token: bobToken });
+  check('프로필: 닉네임 시각 열은 직접 조회 불가', denied(res), `HTTP ${res.status}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id,next_nickname_change_at', { token: aliceToken });
+  check('프로필: 다음 닉네임 변경 가능일 뷰는 본인 행만 반환', res.status === 200 && res.json?.length === 1 && res.json[0].id === alice.id && Boolean(res.json[0].next_nickname_change_at), `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id', { token: bobToken });
+  check('프로필: 닉네임 미설정 회원은 뷰 행이 없다', res.status === 200 && res.json?.length === 0, `HTTP ${res.status}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id');
+  check('프로필: 비회원은 닉네임 시각 뷰 조회 차단', denied(res), `HTTP ${res.status}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${bob.id}&select=id`, { token: bobToken, body: { nickname: '밥_창원' }, prefer: 'return=representation' });
+  check('프로필: 두 번째 회원 닉네임 설정(뷰 격리 검증용)', res.status === 200 && res.json?.[0]?.id === bob.id, `HTTP ${res.status}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id,nickname_set_at,nickname_changed_at,next_nickname_change_at', { token: bobToken });
+  check('뷰: 닉네임을 설정한 두 회원이 있어도 각자 본인 행 1건만 반환', res.status === 200 && res.json?.length === 1 && res.json[0].id === bob.id, `HTTP ${res.status} ${res.text.slice(0, 80)}`);
+  const days = res.json?.[0] ? (Date.parse(res.json[0].next_nickname_change_at) - Date.now()) / 86_400_000 : NaN;
+  check('뷰: 다음 변경 가능일이 최초 설정 후 약 60일(59.9~60.1일 뒤)', days > 59.9 && days < 60.1 && res.json[0].nickname_changed_at === null, `days=${days}`);
+  res = await call('GET', `/rest/v1/my_profile_nickname_state?select=id&id=eq.${alice.id}`, { token: bobToken });
+  check('뷰: 다른 회원 ID 로 필터해도 타 회원 행은 반환되지 않는다', res.status === 200 && res.json?.length === 0, `HTTP ${res.status} ${res.text.slice(0, 80)}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id&or=(id.eq.' + alice.id + ',id.neq.' + alice.id + ')', { token: bobToken });
+  check('뷰: OR 조건으로 필터를 우회해도 본인 행만 반환', res.status === 200 && res.json?.length === 1 && res.json[0].id === bob.id, `HTTP ${res.status} ${res.text.slice(0, 80)}`);
+  res = await call('GET', '/rest/v1/profiles?select=nickname_set_at,nickname_changed_at', { token: bobToken });
+  check('원본 시각 열: 본인 행이어도 profiles 에서 직접 조회 불가', denied(res), `HTTP ${res.status}`);
+  res = await call('GET', `/rest/v1/profiles?select=*&id=eq.${bob.id}`, { token: bobToken });
+  check('원본 시각 열: select=* 로도 노출되지 않는다(열 권한 오류)', denied(res), `HTTP ${res.status}`);
+  res = await call('GET', '/rest/v1/my_profile_nickname_state?select=id', { key: serviceKey });
+  check('뷰: service_role 키로도 조회 차단(회원 세션 없음)', denied(res), `HTTP ${res.status}`);
+  for (const method of ['POST', 'PATCH', 'DELETE']) {
+    res = await call(method, '/rest/v1/my_profile_nickname_state' + (method === 'POST' ? '' : `?id=eq.${bob.id}`), { token: bobToken, body: method === 'DELETE' ? undefined : { id: bob.id } });
+    check(`뷰: 회원의 ${method} 쓰기 시도 차단`, res.status >= 400 && res.status < 500, `HTTP ${res.status}`);
+  }
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}`, { token: aliceToken, body: { status: 'suspended' } });
+  check('프로필: 계정 상태 자기 변경 차단', denied(res), `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}`, { token: aliceToken, body: { created_at: '2000-01-01T00:00:00Z' } });
+  check('프로필: 가입 시각 자기 변경 차단', denied(res), `HTTP ${res.status} ${res.text.slice(0, 100)}`);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}&select=id`, { token: bobToken, body: { avatar_path: `${alice.id}/x.png` }, prefer: 'return=representation' });
+  check('프로필: 다른 회원의 프로필 수정 불가(영향 행 0)', res.status === 200 && Array.isArray(res.json) && res.json.length === 0, `HTTP ${res.status}`);
+  res = await call('GET', '/rest/v1/profiles?select=id,nickname', { token: bobToken });
+  check('프로필: 닉네임 미설정 타 회원은 목록에 노출되지 않고 설정된 회원만 보인다', res.status === 200 && res.json?.some((p) => p.id === alice.id) && res.json?.every((p) => p.nickname !== null || p.id === bob.id), res.text.slice(0, 120));
+  res = await call('GET', '/rest/v1/profiles?select=email', { token: bobToken });
+  check('프로필: email 열이 존재하지 않는다', res.status >= 400 && res.status < 500, `HTTP ${res.status}`);
+  res = await call('POST', '/rest/v1/profiles', { token: bobToken, body: { id: alice.id } });
+  check('프로필: 타 회원 ID 로 행 삽입 차단', res.status >= 400 && res.status < 500, `HTTP ${res.status}`);
+  res = await call('DELETE', `/rest/v1/profiles?id=eq.${alice.id}`, { token: aliceToken });
+  check('프로필: 본인 행도 직접 삭제 차단', denied(res), `HTTP ${res.status}`);
+  res = await call('POST', '/rest/v1/rpc/is_admin', { token: aliceToken, body: {} });
+  check('프로필: 일반 회원 is_admin() = false', res.status === 200 && res.json === false);
+  res = await call('PATCH', `/rest/v1/profiles?id=eq.${alice.id}`, { key: serviceKey, body: { nickname: 'x1' } });
+  check('프로필: service_role 쓰기 차단', denied(res), `HTTP ${res.status}`);
 } catch (error) {
   failures += 1;
   console.log(`FAIL  예외: ${error instanceof Error ? error.message : String(error)}`);
@@ -230,9 +302,9 @@ try {
       console.log(`FAIL  정리 실패: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  const post = psql("select (select count(*) from auth.users) || '/' || (select count(*) from public.admin_roles) || '/' || (select count(*) from public.admin_audit_logs)");
+  const post = psql("select (select count(*) from auth.users) || '/' || (select count(*) from public.admin_roles) || '/' || (select count(*) from public.admin_audit_logs) || '/' || (select count(*) from public.profiles)");
   const triggerState = psql("select count(*) from pg_trigger where tgrelid = 'public.admin_audit_logs'::regclass and not tgisinternal and tgenabled <> 'O'");
-  check('정리 후 users/roles/audit 가 0/0/0 이다(데이터 잔존 없음)', post === '0/0/0', post);
+  check('정리 후 users/roles/audit/profiles 가 0/0/0/0 이다(데이터 잔존 없음)', post === '0/0/0/0', post);
   check('정리 후 감사 기록 보호 트리거가 모두 활성 상태다', triggerState === '0', triggerState);
 }
 

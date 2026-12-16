@@ -13,6 +13,30 @@
 | `ApprovedOnly` 컴포넌트 | 미승인으로 간주해 화면 차단 | 신규 로그인 상태·회원 상태를 읽는 `MemberOnly`(가칭)로 교체하거나 `ApprovedOnly` 내부를 새 모델로 바꾼다. **무조건 통과시키는 구현 금지** | STEP 06~10 |
 | `src/lib/memberAccess.ts` | `verification_status` 기준 | 소셜 로그인 세션 + `profiles.status` 기준 함수로 재작성. 서버·클라이언트가 같은 규칙을 쓰도록 한 곳에 둔다 | STEP 06~10 |
 
+## STEP 06 처리 결과 (2026-12-16, 로컬 검증·원격 미적용)
+| 기존 의존성 | 결과 |
+| --- | --- |
+| `profiles.verification_status`, `memberAccess` | **교체 완료.** `src/lib/memberAccess.ts` 가 JWT(`getClaims`) + `profiles.status`/닉네임 + `is_admin()`/`is_super_admin()` 기준으로 재작성됨 |
+| `ApprovedOnly` | **교체 완료.** `src/components/MemberOnly.tsx`(서버 가드, 비회원·온보딩·정지·오류 모두 차단/이동). 컴포넌트 삭제 |
+| `midhigh_admins` | **화면 판별 교체 완료.** `src/lib/adminAccess.ts`(`checkIsAdmin`/`checkIsSuperAdmin`)로 `admin/*`, `useAdminGate` 교체. 관리자 RPC·테이블은 STEP 40 |
+| `useDmAccess` | `profiles.status`+닉네임 기준으로 교체(쪽지 본 기능은 STEP 33) |
+| 프로필 설정의 학교급·담당 교과·관심 교과 입력 | **제거 완료.** `/profile-setup` 은 닉네임 온보딩만 수행 |
+
+### 남은 항목 (접근 차단 유지, 해당 STEP 에서 교체)
+`comment-images`, `post-attachments/{upload,validate}`, `profile-avatar` 라우트는 아래 이전 의존성과 별개로 모든 핸들러 앞단에서 `src/lib/legacyApiGate.ts` 로 HTTP 403 을 고정 반환한다(교체 STEP 18~25 에서 게이트 제거).
+
+| 항목 | 위치 | 해결 STEP |
+| --- | --- | --- |
+| `profiles.verification_status` 조회 | `src/app/api/comment-images/route.ts` | 18~25 |
+| RPC `midhigh_is_approved_peer` | `src/app/api/post-attachments/{upload,validate}/route.ts` | 18~25 |
+| RPC `profile_teacher_required` 계열 | `src/app/api/profile-avatar/route.ts` | 16~25 |
+| 이전 프로필 열(`school_level`, `subject` 등) 필드·타입 | `src/lib/follows.ts`, `src/lib/directMessages.ts`, `src/components/MessageComposePage.tsx`, `src/app/profile/[id]/ProfileClient.tsx`, `src/lib/profileExtras.ts`(`INTEREST_SUBJECTS`), `src/lib/profile.ts`(이전 RPC·지역 목록) | 16~17, 33 |
+| `*_teacher_required` 오류 코드 문자열 | `src/lib/{directMessages,myActivity,polls}.ts` | 16~17, 33 |
+| 이전 테이블·RPC 를 호출하는 홈 컴포넌트(404 콘솔 오류 발생) | `IntegratedFeed`, `AdSlot`, `NotificationBadge`, `MemberLevelCheckin`, `GlobalNotices`, `SiteRightSidebar`, `ProfileAvatar` | 11~15, 33, 39, 40, 41 |
+| 숨긴 헤더 메뉴(프로필 보기·나의 활동·제재 안내) | `src/components/HeaderProfileMenu.tsx` | 각 기능 STEP |
+| 닉네임 변경 정책, 소셜 로그인 3종, 통합 온보딩 | `profiles_guard()` 가 설정된 닉네임을 잠금 | 07~10 |
+| 게시판 본문·댓글·첨부 비회원 차단(RLS·Storage) | `src/lib/accessPolicy.ts` 는 판별 기반만 제공 | 11~14 |
+
 ## 교체 원칙
 - 먼저 신규 DB 객체와 정책을 만든 뒤 호출부를 바꾼다. 순서가 반대이면 권한 검사가 비는 시간이 생기므로 하지 않는다.
 - 권한 검사를 임시로 완화하지 않는다(무조건 `true`, 관리자 검사 제거, 인증 실패 시 허용, 서비스 키 우회 모두 금지).

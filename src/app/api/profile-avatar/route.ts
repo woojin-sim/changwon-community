@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createStorageAdminClient } from "@/lib/supabase/storage-admin";
+import { legacyApiBlocked } from "@/lib/legacyApiGate";
 import {
   AVATAR_MAX_BYTES,
   AVATAR_MIME,
@@ -102,6 +103,8 @@ async function readBoundedBody(request: NextRequest): Promise<Uint8Array | null>
 }
 
 export async function POST(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;
@@ -171,6 +174,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;
@@ -208,6 +213,8 @@ async function avatarVersions(supabase: SupabaseClient, raw: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;

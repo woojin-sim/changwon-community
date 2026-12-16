@@ -198,6 +198,8 @@ test("STEP 05 기반 마이그레이션: 관리자 테이블은 사용자 쓰기
   assert.match(code, /create trigger admin_roles_audit\s+after insert or update or delete on public\.admin_roles/);
   for (const action of ["grant_first", "grant_additional", "revoke", "role_change", "record_delete", "member_withdrawal"]) assert.ok(code.includes(`'${action}'`), action);
   const names = readdirSync(dir).filter((f) => f.endsWith(".sql"));
-  const report = lintAll(names.map((name) => ({ name, content: readFileSync(new URL(name, dir), "utf8") })), { strict: true });
-  assert.equal(report.ok, true); // 승인(CONFIRMED)이 기록되어 strict(apply) 검사를 통과한다
+  const load = (list) => list.map((name) => ({ name, content: readFileSync(new URL(name, dir), "utf8") }));
+  // 적용·승인된 STEP 05 는 strict(apply) 검사를 통과한다. 이후 마이그레이션은 승인 전(NOT_CONFIRMED)에도 일반 검사는 통과해야 한다.
+  assert.equal(lintAll(load(["20261216000000_step05_foundation.sql"]), { strict: true }).ok, true);
+  assert.equal(lintAll(load(names), { strict: false }).ok, true);
 });

@@ -3,18 +3,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import ProfileAvatar from "@/components/ProfileAvatar";
-import { fetchMyExtras } from "@/lib/profileExtras";
+import { checkIsAdmin } from "@/lib/adminAccess";
 import { createClient } from "@/lib/supabase/client";
 
-type Me = { userId: string; hasAvatar: boolean; avatarVersion: string | null; isAdmin: boolean };
+type Me = { userId: string; nickname: string | null; isAdmin: boolean };
 type State = "checking" | "anonymous" | Me;
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 const itemClass = `flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-blue-600 ${focusRing}`;
 
-// 홈 헤더 우측 상단 프로필 메뉴. 인증은 기존과 같은 브라우저 Supabase 클라이언트(쿠키 세션)를 쓰며,
-// 여기서 읽는 사용자 ID 는 링크 표시용일 뿐이다. 데이터 접근 권한은 서버(RPC·RLS)가 auth.uid() 로 다시 확인한다.
+// 홈 헤더 우측 상단 회원 메뉴. 인증은 브라우저 Supabase 클라이언트(쿠키 세션)를 쓰며, 여기서 읽는 정보는 표시용일 뿐이다.
+// 접근 권한은 서버 가드(MemberOnly)와 DB(RLS·RPC)가 auth.uid() 로 다시 확인한다.
+// 프로필 보기·나의 활동 등 이전 서비스 DB 에 의존하던 메뉴는 해당 기능이 새 DB 로 구현되는 STEP 에서 복원한다(docs/step06-profile-auth.md).
 export default function HeaderProfileMenu() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -35,38 +35,15 @@ export default function HeaderProfileMenu() {
         setState("anonymous");
         return;
       }
-      setState((current) =>
-        typeof current === "object" && current.userId === userId
-          ? current
-          : { userId, hasAvatar: false, avatarVersion: null, isAdmin: false }
-      );
-      // 사진·관리자 여부 조회는 보조 기능이다. 실패(SQL 미적용 포함)하면 기본 아바타·일반 메뉴를 유지한다.
-      // 관리자 여부는 메뉴 표시에만 쓰며, 각 admin 화면과 RPC 는 접근 시 서버(RLS·RPC)가 다시 검사한다.
-      const [extras, isAdmin] = await Promise.all([fetchMyExtras(supabase), checkAdmin(userId)]);
+      setState((current) => (typeof current === "object" && current.userId === userId ? current : { userId, nickname: null, isAdmin: false }));
+      // 닉네임·관리자 여부 조회는 표시용이다. 실패하면 닉네임 없음·일반 메뉴로 둔다(관리자로 취급하지 않는다).
+      const [profile, isAdmin] = await Promise.all([
+        supabase.from("profiles").select("nickname").eq("id", userId).maybeSingle(),
+        checkIsAdmin(supabase),
+      ]);
       if (!active) return;
-      setState((current) =>
-        typeof current === "object" && current.userId === userId
-          ? {
-              userId,
-              hasAvatar: extras ? extras.hasAvatar : current.hasAvatar,
-              avatarVersion: extras ? extras.avatarVersion : current.avatarVersion,
-              isAdmin,
-            }
-          : current
-      );
-    }
-
-    async function checkAdmin(userId: string) {
-      try {
-        const { data, error: adminError } = await supabase
-          .from("midhigh_admins")
-          .select("user_id")
-          .eq("user_id", userId)
-          .maybeSingle();
-        return !adminError && Boolean(data);
-      } catch {
-        return false;
-      }
+      const nickname = !profile.error && typeof profile.data?.nickname === "string" ? profile.data.nickname : null;
+      setState((current) => (typeof current === "object" && current.userId === userId ? { userId, nickname, isAdmin } : current));
     }
 
     supabase.auth
@@ -110,7 +87,7 @@ export default function HeaderProfileMenu() {
       if (signOutError) throw signOutError;
       setOpen(false);
       setState("anonymous");
-      router.replace("/auth");
+      router.replace("/");
       router.refresh();
     } catch {
       setError("로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -135,43 +112,31 @@ export default function HeaderProfileMenu() {
   }
 
   const close = () => setOpen(false);
+  const initial = state.nickname ? Array.from(state.nickname)[0] : "?";
 
   return (
     <div ref={root} className="relative">
       <button
         ref={trigger}
         type="button"
-        aria-label="내 프로필 메뉴"
+        aria-label="내 메뉴"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
         className={`inline-flex h-11 w-11 items-center justify-center rounded-full ${focusRing}`}
       >
-        <ProfileAvatar
-          supabase={supabase}
-          userId={state.userId}
-          hasAvatar={state.hasAvatar}
-          version={state.avatarVersion}
-          label="내 프로필 사진"
-          className="h-9 w-9"
-        />
+        <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+          {initial}
+        </span>
       </button>
       <div
         id={panelId}
         hidden={!open}
         className="absolute right-0 top-full z-20 mt-2 w-56 max-w-[calc(100vw-2.5rem)] rounded-xl border border-gray-200 bg-white p-2 shadow-lg"
       >
-        <Link href={`/profile/${state.userId}`} onClick={close} className={itemClass}>
-          내 프로필 보기
-        </Link>
+        <p className="truncate px-3 py-2 text-sm font-semibold text-gray-900">{state.nickname ?? "닉네임 설정 전"}</p>
         <Link href="/profile-setup" onClick={close} className={itemClass}>
-          프로필 편집
-        </Link>
-        <Link href="/my-activity" onClick={close} className={itemClass}>
-          나의 활동
-        </Link>
-        <Link href="/my-activity/sanctions" onClick={close} className={itemClass}>
-          제재·조치 안내
+          {state.nickname ? "프로필 설정" : "닉네임 설정하기"}
         </Link>
         {state.isAdmin && (
           <Link href="/admin" onClick={close} className={itemClass}>

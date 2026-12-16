@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { createClient } from "@supabase/supabase-js";
+import { legacyApiBlocked } from "@/lib/legacyApiGate";
 
  
 
@@ -45,6 +46,8 @@ function result(message: string, status: number) {
  
 
 export async function GET() {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
 
   return NextResponse.json(
 
@@ -59,6 +62,8 @@ export async function GET() {
  
 
 export async function POST(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
 
   try {
 

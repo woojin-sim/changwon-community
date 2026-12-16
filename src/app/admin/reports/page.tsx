@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { checkIsAdmin } from "@/lib/adminAccess";
 import {
   REPORT_RPC,
   REPORT_STATUSES,
@@ -29,7 +30,7 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ko-KR");
 }
 
-// 신고 목록 조회·상태 변경은 모두 SECURITY DEFINER RPC 가 midhigh_admins 로 다시 검사한다. 이 화면의 권한 확인은 안내용이다.
+// 신고 RPC 는 STEP 42~45 에서 신규 DB 에 is_admin() 기반으로 다시 구현한다. 이 화면의 권한 확인은 안내용이다.
 // 경고·활동 제한·숨김 조치는 ReportModerationPanel 이 신고 번호만 RPC 에 전달한다(대상은 서버가 결정).
 export default function AdminReportsPage() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -53,12 +54,7 @@ export default function AdminReportsPage() {
       const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) return { authorized: false, error: "로그인이 필요합니다.", rows: null };
-      const { data: admin, error: adminError } = await supabase
-        .from("midhigh_admins")
-        .select("user_id")
-        .eq("user_id", auth.user.id)
-        .maybeSingle();
-      if (adminError || !admin) return { authorized: false, error: "관리자 권한이 없습니다.", rows: null };
+      if (!(await checkIsAdmin(supabase))) return { authorized: false, error: "관리자 권한이 없습니다.", rows: null };
       const { data, error: rpcError } = await supabase.rpc(REPORT_RPC.adminList, {
         p_status: statusFilter === "" ? null : statusFilter,
         p_page: page,

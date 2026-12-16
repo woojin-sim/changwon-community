@@ -100,6 +100,47 @@ Docker Desktop, WSL, Supabase CLI 3.6.0(`devDependencies` 의 `supabase`, 사용
 6. **포트 게시 범위**: 3절 참고. 외부 차단은 NOT_TESTED.
 7. **`postgres` 기본 권한 회수의 부수 효과**: public 에서 `postgres` 가 만드는 새 테이블·시퀀스·함수에는 anon/authenticated/service_role 권한이 자동으로 붙지 않는다(의도). 따라서 새 마이그레이션은 필요한 GRANT 를 객체마다 명시해야 하고, Studio SQL 편집기로 만든 객체도 마찬가지다.
 
+## 7-1. STEP 06 추가 검증 (프로필·인증, 로컬, 2026-12-16)
+- `supabase db reset --no-seed --network-id changwon-local`(로컬 기본 대상)로 빈 DB 에서 `20261216000000`, `20261216142000` 두 마이그레이션이 순서대로 재현됨을 확인했다.
+- pgTAP **246개 PASS**(5파일: 기존 189 + `040_profiles.test.sql` 57). 내용: RLS·비회원 접근 차단, 본인 행만 insert/update, `id`·`created_at`·`status` 자기 변경 차단(소유자 포함), 설정된 닉네임 잠금, 닉네임 형식·예약어·중복(UNIQUE), 프로필 이미지 경로 형식, `ensure_my_profile()` 멱등·권한, 관리자 연동, 탈퇴 시 연쇄 삭제, 권한 표(anon 없음, service_role select 만).
+- HTTP e2e **전체 통과**(기존 37 + 프로필 18): 실제 GoTrue 가상 회원 JWT 로 PostgREST 호출. 종료 후 `users/roles/audit/profiles = 0/0/0/0`.
+- 오프라인 단위 16개 PASS(기존 10 + `scripts/step06.test.mjs` 6: `next` 검증, 닉네임 검증, 접근 정책, 환경 가드, 로컬 실행 환경).
+- 브라우저(로컬 앱 + 로컬 Supabase): `docs/step06-profile-auth.md` 4절. 가상 회원은 삭제했고 로컬 DB 는 0건이다.
+- NOT_TESTED: 원격 DB 적용·원격 로그인, 소셜 로그인(STEP 07~09), 게시판 본문 정책 RLS(STEP 11~14), 동시 닉네임 등록의 다중 세션 경합 부하 시험(유일 인덱스로 보장하나 경합 재현은 하지 않음).
+
+### 7-1-1. STEP 06 최종 보완 후 재검증 (닉네임 정책 기반·프로필 보안, 로컬)
+- 두 마이그레이션을 `db reset` 으로 빈 로컬 DB 에서 다시 재현했다(`db:lint` 통과).
+- pgTAP **263개 PASS**(기존 189 + `040_profiles.test.sql` 74). 추가분: 닉네임 시각 열(`nickname_set_at`, `nickname_changed_at`) 열 권한·자기 초기화 차단·소유자 UPDATE 차단, 본인 전용 뷰 `my_profile_nickname_state`(본인 행만, anon·service_role·타 회원 차단, 60일 값, 온보딩 회원 0행), INSERT 시 정지 상태 거부·`created_at`/`updated_at`/`nickname_set_at` 서버 시각 덮어쓰기, 이전 교사 전용 열(`verification_status`, `school_level`, `subject`, `email`)·RPC(`midhigh_is_approved_peer`, `profile_avatar_*`, `reserve_post_*`)·`midhigh_admins` 부재, `profiles_insert_guard()` 실행 권한 없음.
+- HTTP e2e **전체 통과**(기존 55 + 닉네임 시각 6): 실제 JWT 로 시각 초기화 차단, 시각 열 직접 조회 차단, 뷰 본인 행만·온보딩 회원 0행·anon 차단. 종료 후 `users/roles/audit/profiles = 0/0/0/0`.
+- 발견·수정: `ensure_my_profile()` 이 `select *` 를 써서 새 시각 열(열 권한 없음)에서 permission denied 가 났다 → 공개 6열 + NULL 두 개로 교체. PostgREST 의 `select=*`·`return=representation` 도 같은 이유로 실패하므로 e2e·앱은 열을 명시한다.
+- 이전 교사 전용 API(`comment-images`, `post-attachments/*`, `profile-avatar`)는 7-1-2 에서 실제 HTTP 로 검증했다.
+- NOT_TESTED: 닉네임 변경 허용(60일) 동작(STEP 10 구현 대상), 계정 상태 변경 절차(STEP 42~45), Supabase 어드바이저의 뷰 경고 실제 출력.
+
+### 7-1-2. STEP 06 원격 적용 전 최종 검증 (로컬 HTTP, SQL 변경 없음)
+- **닉네임 상태 뷰 `my_profile_nickname_state`** (HTTP e2e 추가 11건 PASS): 닉네임을 설정한 두 회원이 있어도 각자 본인 행만 반환, 타 회원 ID 필터·`or=(id.eq.A,id.neq.A)` 우회 차단, 다음 변경 가능일이 약 +60일, 원본 시각 열(`nickname_set_at`/`nickname_changed_at`) 직접 조회 및 `select=*` 차단, service_role 키·비회원 차단, 회원의 POST/PATCH/DELETE 쓰기 차단. DB 확인(읽기 전용): 소유자 `postgres`, `security_barrier=true`, ACL 은 `authenticated=r` 뿐(PUBLIC·anon·service_role 권한 없음), 정의에 `id = (select auth.uid())` 필터. 소유자 권한 뷰이므로 RLS 우회는 `auth.uid()` 필터에만 의존하며 위 시험으로 확인했다.
+- **이전 교사 전용 API 4개 라우트(핸들러 12개 요청 변형)**: 최초 시험에서 28건 FAIL(`GET upload/validate` 가 비회원에게 200, `comment-images` DELETE 는 프로필 검사 없이 RPC 부재에만 의존, 일부 400/500)이어서 `src/lib/legacyApiGate.ts` 고정 게이트(HTTP 403)를 모든 핸들러 맨 앞에 추가했다. 재시험 `npm.cmd run db:test:legacy-api`(로컬 앱 3100 + 로컬 Supabase, 비회원·형식 오류 토큰·anon 키·정상 회원·최고 관리자 5종 × 12) **60건 모두 401/403, Storage·프로필 변경 없음, 정리 후 0/0/0/0/0**.
+- 실행 방법: `npm.cmd run dev:local` 로 로컬 앱을 띄운 뒤 빈 로컬 DB 에서 `npm.cmd run db:test:legacy-api`(원격 주소면 즉시 중단). e2e 두 스크립트는 빈 DB 전제이므로 동시에 실행하지 않는다.
+
+### 7-1-3. STEP 06 원격 적용 후 읽기 전용 검증 (2026-12-16)
+운영자가 `20261216142000_step06_profiles.sql`(`operator-approval: CONFIRMED 심우진 2026-12-16`)을 신규 프로젝트 `fqhhxqvqmuzysexvolpg` 에 적용했다. 이후 `supabase db query --remote --read-only`(읽기 전용 트랜잭션)로 시스템 카탈로그만 조회했다. 데이터 생성·수정과 추가 SQL 은 없었다. 같은 질의를 로컬 DB(검증을 통과한 기준)에도 실행해 **결과 문서를 항목별로 비교**했다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 마이그레이션 이력 | 로컬·원격 `20261216000000`, `20261216142000` 일치 — PASS |
+| 열(`profiles` 포함 public 전체, 타입·NOT NULL·기본값) | 로컬과 동일 — PASS |
+| 제약조건·CHECK·FK·UNIQUE, 인덱스(닉네임 대소문자 무시 유일 인덱스 포함) | 로컬과 동일 — PASS |
+| RLS 활성·소유자·`reloptions`(뷰 `security_barrier`)·테이블 ACL | 로컬과 동일 — PASS |
+| 정책(`pg_policies`), 트리거 정의·활성 상태 | 로컬과 동일 — PASS |
+| 함수(`prosecdef`, `search_path` 설정, 소유자, ACL, 정의 해시) 및 역할별(anon/authenticated/service_role) EXECUTE 권한 | 로컬과 동일 — PASS |
+| 뷰 `my_profile_nickname_state` 정의 해시 | 로컬과 동일 — PASS |
+| 컬럼 단위 권한(`aclexplode`) | 로컬과 동일 — PASS |
+| STEP 05 보안 구조(`admin_roles`, `admin_audit_logs`, 함수 6개, 트리거, 권한) 유지 | 위 비교에 포함, 동일 — PASS |
+| `postgres`·`supabase_admin` 기본 권한(public) | 로컬과 동일 — PASS (로컬에만 있는 `supabase_functions` 스키마 항목 차이는 Supabase 관리 스키마) |
+| 행 수 `auth.users` / `admin_roles` / `admin_audit_logs` / `profiles` | 0 / 0 / 0 / 0 — PASS (실제 회원·관리자·테스트 데이터 없음) |
+| 원격 pgTAP·HTTP e2e·쓰기 시나리오, 원격 로그인·JWT 로 `auth.uid()` 평가 | NOT_TESTED (원격 데이터를 만들지 않기 위해 로컬에서만 검증) |
+
+메모: `db query --remote` 는 Management API 를 쓰므로 질의 텍스트에 특정 단어(`privilege_type` 등)가 있으면 전송 오류가 나는 경우가 있었다. 해당 열은 별칭(`aclexplode(...) as x(gr,ge,pt,gp)`)으로 바꿔 조회했다. `pg_catalog` 조회를 권장한다.
+
 ## 8. 재현 절차 메모 (로컬 전용)
 - `npx.cmd supabase db reset --no-seed --network-id <네트워크>` 는 **기본이 로컬**이며 `--remote` 를 붙이지 않는다. 로컬 데이터는 모두 삭제되므로 실행 전 `auth.users`·`admin_roles`·`admin_audit_logs`·`storage.objects` 가 비어 있는지 확인한다. `npm run db:*` 도구는 원격 대상 `reset` 을 차단하므로 이 절차는 CLI 를 직접 쓴다.
 - 앱 마이그레이션이 없는 기준 상태가 필요하면 `--last 1`(마지막 로컬 마이그레이션 제외).

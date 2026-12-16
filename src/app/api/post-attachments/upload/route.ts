@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createStorageAdminClient } from "@/lib/supabase/storage-admin";
+import { legacyApiBlocked } from "@/lib/legacyApiGate";
 
 
 const BUCKET = "post-attachments";
@@ -311,6 +312,8 @@ async function readBoundedFormData(
 }
 
 export async function GET() {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   return NextResponse.json(
     {
       ok: true,
@@ -328,6 +331,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     // 1. 인증 토큰 확인
     const authorization =

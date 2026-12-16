@@ -89,7 +89,7 @@ export async function fetchPublicExtras(supabase: SupabaseClient, userId: string
 export function describeExtrasError(error: { message?: string } | null | undefined): string | null {
   const message = error?.message ?? "";
   if (message.includes("profile_bio_invalid")) return `한 줄 자기소개는 ${BIO_MAX_LENGTH}자 이하 한 줄로 입력해 주세요.`;
-  if (message.includes("profile_interest_invalid")) return `관심 교과는 목록에서 최대 ${MAX_INTEREST_SUBJECTS}개까지 선택할 수 있습니다.`;
+  if (message.includes("profile_interest_invalid")) return `관심 항목은 목록에서 최대 ${MAX_INTEREST_SUBJECTS}개까지 선택할 수 있습니다.`;
   return null;
 }
 

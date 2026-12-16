@@ -31,8 +31,11 @@
 | `profiles` | 회원 1명당 1행(`id` = `auth.users.id`), 닉네임(고유), 소개, 프로필 이미지 경로, 상태(정상·정지·탈퇴 대기) | `auth.users` |
 | `profile_settings` | 알림·공개 범위 등 개인 설정 | `profiles` |
 | `consents` | 약관·개인정보 처리방침 동의 버전과 동의 시각 | `profiles` |
-- 로그인 연동은 Supabase Auth(네이버·카카오·구글). 가입 직후 `profiles` 생성 방식과 닉네임 정책은 STEP 06~10 에서 설계한다. 프로필 확장·팔로우 연계는 STEP 16~17.
-- 제거 대상: `profiles.verification_status`, `school_level`, `subject`(교사 전용).
+- 로그인 연동은 Supabase Auth(네이버·카카오·구글, STEP 07~09). 프로필 확장·팔로우 연계는 STEP 16~17.
+- **STEP 06 구현(로컬, `NOT_CONFIRMED`)**: `profiles`(`id`, `nickname` NULL=온보딩, `avatar_path`, `status` active/suspended, `created_at`, `updated_at`, 서버 기록 `nickname_set_at`·`nickname_changed_at`)와 `ensure_my_profile()`(INVOKER), 본인 전용 뷰 `my_profile_nickname_state`(다음 변경 가능일). 자세한 내용은 `docs/step06-profile-auth.md`. 닉네임 시각 열은 회원에게 열 SELECT 권한이 없으므로 앱은 `select *` 를 쓰지 않고 열을 명시한다.
+- **닉네임 정책(확정)**: 최초 설정 후 60일마다 변경(횟수 제한·관리자 승인 없음), 변경 이력은 관리자만 열람. STEP 10 에서 `profiles_guard()` 의 잠금 분기를 60일 조건으로 교체하고 `profile_nickname_history`(추가 전용, 관리자만 조회, 회원 FK 대신 uuid 보관 여부는 탈퇴 정책과 함께 결정)를 만든다. 글·댓글은 닉네임을 복사하지 않고 `profiles.id` 로 연결해 변경이 즉시 반영되게 한다.
+- 계정 상태 변경(제재·탈퇴 대기 추가)은 STEP 42~45 / STEP 10 에서 `status` CHECK 를 확장하고, 관리자 전용 서버 절차(`is_admin()` 확인 + `admin_audit_logs` 기록)가 `profiles_guard()` 의 상태 변경 차단을 통과하도록 가드를 함께 교체한다. 그 전에는 소유자·서비스 키 모두 상태를 바꿀 수 없다. `profile_settings`·`consents`·소개 등은 이후 STEP 에서 추가한다. 탈퇴 대기 상태는 STEP 10 에서 `status` 확장 여부를 정한다.
+- 신규 DB 에는 `verification_status`, `school_level`, `subject`(교사 전용)를 만들지 않는다.
 
 ### B. 관리자 권한 — 기반 STEP 05(원격 적용 완료), 등록 절차 STEP 06 이후, 관리 화면 STEP 40
 | 테이블·함수 | 내용 | 의존 |
@@ -46,11 +49,11 @@
 - 상세 보안 구조와 재검토 결과는 4절.
 
 ### C. 게시판·게시글·댓글 — STEP 11~15
-커뮤니티 구조는 `docs/requirements.md`(확정): 메뉴 = 전체게시판·자유게시판·가입인사, **독립 질문게시판 없음**.
+커뮤니티 구조는 `docs/requirements.md`(확정): 메뉴 = **정확히 4개**(전체게시판·자유게시판·광고게시판·가입인사), **독립 질문게시판 없음**, 광고게시판은 별도 상위 카테고리가 아니라 4개 메뉴 중 하나(내부 분류 5종, 영역 L `ad_boards`).
 
 | 예정 테이블·열 | 내용 | 의존 |
 | --- | --- | --- |
-| `boards` | 저장 게시판은 `free`(자유게시판)·`welcome`(가입인사). 전체게시판은 저장 게시판이 아니라 열람용 모음(가정, STEP 11 확인) | 없음 |
+| `boards` | 저장 게시판은 `free`(자유게시판)·`ad`(광고게시판, 내부 분류는 영역 L `ad_boards`)·`welcome`(가입인사). 전체게시판은 저장 게시판이 아니라 자유·광고·가입인사를 모은 열람용 모음이며 필터는 전체/자유/질문/광고/가입인사(저장값 아님). 광고글은 전체게시판·메인 피드에 비율 제한으로만 포함하고 자유게시판·인기글에서는 제외(STEP 11 확인) | 없음 |
 | `posts` | 작성자, 제목, 게시판, 상태, 조회수, `deleted_at` | `boards`, `profiles` |
 | `posts.post_type` | `free`(자유) / `question`(질문) 두 값만 CHECK. **'전체'는 저장하지 않는다**(열람 필터). 정보·분석·토론은 `free` | `posts` |
 | `posts.region_code` | `community_regions` 참조. 값: 창원 공통·의창구·성산구·마산합포구·마산회원구·진해구·기타. **'전체'는 저장하지 않는다** | `community_regions` |
@@ -155,7 +158,16 @@
 | --- | --- | --- |
 | `notices`, `notice_reads` | 공지사항 | `admin_roles` |
 | `member_inquiries`, `inquiry_replies` | 회원 문의와 답변 | `profiles` |
-| `ad_slots`, `ads`, `ad_stats`, `ad_settings` | 광고 관리 — 기능은 보존하되 **출시 후 1년간 노출하지 않는다**(`ad_settings` 노출 스위치 기본 꺼짐) | `admin_roles` |
+| `ad_slots`, `ads`, `ad_stats`, `ad_settings` | 기존 배너·슬롯형 광고 관리 — 기능은 보존. 이전 정책('1년 무노출'·'6개월 무료'·'출시일부터 유료')은 확정 사항이 아니며 무료·유료 전환과 단가는 `ad_settings` 설정값으로 관리 | `admin_roles` |
+| `ad_boards` | **광고게시판 내부 분류 5종**(`interior_cleaning`, `exclusive_listing`, `exclusive_presale`, `furniture_appliance`, `other`) 정의. 광고게시판은 별도 상위 카테고리가 아니라 커뮤니티 4개 메뉴 중 하나이며, 전체게시판·메인 피드에는 비율 제한으로만 포함되고 자유게시판·인기글 쿼리에서는 제외된다 | 없음 |
+| `advertiser_entitlements` | **이용권을 종류로 분리**: `kind` = `banner`(배너) / `ad_board`(광고 게시판). 열: `user_id`(또는 업체 식별), `starts_at`, `expires_at`, 상태, 가격 구분(`free`/`paid`), **체결 시점 가격 스냅샷**(소급 변경 금지), 부여·해제 기록(감사). 판정은 `now() between starts_at and expires_at` 로 하여 만료가 즉시 반영된다 | `profiles`, `admin_roles` |
+| 공식 광고주 칭호 | 별도 저장 없이 **유효한 `banner` 이용권에서 파생**해 표시(만료 시 자동 해제). `ad_board` 이용권만으로는 칭호 없음. 일반 등급·기념회원과 독립 | `advertiser_entitlements` |
+| `ad_posts` 상태 | 광고 게시글 상태: `published` / `hidden_expired`(이용권 만료로 즉시 비공개, `hidden_at` 기록) / `restored` / `purged`. 공개 조회는 이용권 유효성과 상태를 함께 검사해 만료 즉시 숨긴다(RLS·뷰) | `ad_boards`, `advertiser_entitlements` |
+| 광고 보관·삭제 작업 | `hidden_at + 90일` 경과 글과 **첨부파일(Storage 포함)** 을 자동 삭제하는 예약 작업. 실행·실패 이력은 `job_runs`(영역 N)에 기록하고 수동 재시도 경로를 둔다. 보관 중 재결제 시 **업체가 선택한 글만 복구**(`restore_ad_posts` 서버 함수, 90일 경과분 복구 불가) | `job_runs` |
+| 광고 설정·가격·허가 (`ad_settings` 확장) | **하드코딩 금지, 관리자센터에서 변경**: 무료/유료 전환, 광고게시판 이용료, 배너 위치별 단가, 최소·최대 계약 기간, 무료 운영 기간, 광고주 모집 기간, 가격 변경 예약(`effective_from`), 할인·무료 이용권, 작성·노출 제한, **광고글 최대 노출 비율(초기 추천값 20%, 확정값 아님)**. 값은 시점별 버전 행으로 두고 **체결된 계약은 체결 시점 가격을 보존(소급 변경 금지)**. 모든 변경은 이력(변경자·시각·전후 값, `admin_audit_logs` 확장 또는 별도 이력)에 기록 | `ad_settings`, `admin_audit_logs` |
+| 겸직허가 연동 | 수익화 기본 OFF 플래그, 허가 `starts_on`·`ends_on`(관리자 설정, 변경 이력 기록). 유료 계약은 `계약 종료일 ≤ 허가 종료일` 일 때만 체결(서버 함수·CHECK 로 차단), 허가 만료 시 유료 판매·갱신 중단, 추가 허가 승인 후 재개. 서류 등 개인정보는 저장하지 않는다. 광고 중단 시 광고주 보호 정책은 STEP 41 에서 별도 확정 | `ad_settings`, `advertiser_entitlements` |
+| 광고글 노출 | 전체게시판·메인 피드 조회에서 광고글을 **연속 배치하지 않고 설정 비율 이하로만** 섞는다(서버 쿼리/함수). 제목 앞 '광고' 표시는 뷰·앱에서 부여. 회원 개인 설정 `hide_ads`(회원별 설정 테이블, STEP 10·마이페이지)로 숨김. 자유게시판·실시간 인기글 쿼리는 광고 종류를 제외 | `posts`, `ad_boards`, `ad_settings` |
+- **광고 정책 설계 원칙**(`docs/requirements.md` 광고 정책): 광고 게시글은 게시판 종류로 구분해 **자유게시판·실시간 인기글 집계에서 제외**하고 **전체게시판·메인 피드에는 제한적으로만 포함**하며, **승급·기념회원 실적 집계(영역 M) 에서는 제외**한다. 상업적 홍보 금지 위반은 신고·제재(영역 J)로 처리한다. 결제·이용권 상품 테이블은 가격과 결제 방식 확정 후 STEP 41 에서 설계한다.
 
 ### M. 회원 등급·승급·활동 기록 — STEP 39
 | 예정 테이블 | 내용 | 의존 |
@@ -185,7 +197,7 @@
 - 감사 로그는 추가 전용으로 설계한다(앱·서버 키는 조회만, 소유자의 수정·삭제·비우기도 트리거로 거부). 보존기간·가명처리·만료 삭제 절차는 STEP 46 에서 확정한다. 수집 작업의 이력(`transaction_ingestion_runs`)이 STEP 34 에서 먼저 필요하면 `job_runs` 를 그 STEP 에서 앞당겨 만든다.
 
 ### O. 홍보·유입 분석 — 구현 STEP 미정(STEP 40 통계와 연계 후보), 개인정보 기준은 STEP 46
-홍보 경로: **당근 지역 광고, 네이버 검색광고, 운영자 기존 블로그**(외부 홍보) + **SEO, 회원 자발적 공유**(자연 유입). 사이트 **내부 광고는 출시 후 1년 미도입**(영역 L 의 광고 기능과 별개). 분석 지표: 경로별 방문, 가입 전환, 회원 확보 비용(CAC), 재방문율.
+홍보 경로: **당근 지역 광고, 네이버 검색광고, 운영자 기존 블로그**(외부 홍보) + **SEO, 회원 자발적 공유**(자연 유입). 사이트 내부 광고는 영역 L 의 광고 정책(이용권 종류 분리, 무료·유료·가격·기간은 관리자 설정으로 확정 전)을 따르며 외부 홍보와 별개다. 분석 지표: 경로별 방문, 가입 전환, 회원 확보 비용(CAC), 재방문율.
 | 예정 테이블 | 내용 | 의존 |
 | --- | --- | --- |
 | `marketing_channels` | 홍보 경로 정의: 코드(`daangn`, `naver_sa`, `blog`, `seo`, `member_share`), 표시명, 유료 여부 | 없음 |
@@ -195,6 +207,13 @@
 | `member_acquisition` | 회원 1명당 1행: 가입 경로(첫 방문 출처 표식 기준)·가입일. 가입 전환·CAC 계산용 | `profiles`, `marketing_channels` |
 - 지표 계산: 가입 전환율 = 경로별 가입자 / 경로별 방문, CAC = 경로 비용 / 경로 신규 가입자, 재방문율 = 기간 내 2회 이상 방문한 방문자 비율(방문자 식별 방식은 쿠키 동의·개인정보 기준과 함께 STEP 46 에서 확정).
 - 개인정보 최소화: 방문자 개인 식별 정보·IP·광고 플랫폼 계정 정보를 저장하지 않는다. 출처 표식은 링크 값만 쓴다.
+
+**커뮤니티 현황판(요구사항: `docs/requirements.md` 커뮤니티 현황판).** 화면은 STEP 26~29, 집계는 STEP 40 통계와 연계(구현 STEP 미확정).
+| 예정 테이블 | 내용 | 의존 |
+| --- | --- | --- |
+| `site_stats_daily` | 일자(Asia/Seoul)별 집계: 회원 수, 누적 게시글·댓글 수, 방문자 수. 꺾은선 그래프와 오늘·누적 값의 원천. 실제 집계만 저장 | `profiles`, 게시글·댓글 |
+| `site_presence` (또는 외부 카운터) | 현재 접속자 근사: 최근 N분 활동 익명 카운트. 개인 식별 정보 미저장 | 없음 |
+- 비회원에게 공개하는 값은 집계 숫자뿐이며 읽기 전용 RPC 또는 집계 테이블의 anon 조회 정책으로 노출한다(개인 식별 열 없음).
 
 ## 3. 의존 관계 요약
 

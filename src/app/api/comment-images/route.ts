@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createStorageAdminClient } from "@/lib/supabase/storage-admin";
+import { legacyApiBlocked } from "@/lib/legacyApiGate";
 import { processStorageCleanup } from "@/lib/storageCleanup";
 import { AVATAR_MIME, avatarTypeFromFilename, avatarTypeFromMime, sanitizeAvatarImage } from "@/lib/profileAvatar";
 import { COMMENT_IMAGE_BUCKETS, COMMENT_IMAGE_MAX_BYTES, type CommentImageKind } from "@/lib/commentImageConfig";
@@ -107,6 +108,8 @@ async function readBoundedBody(request: NextRequest): Promise<Uint8Array | null>
 }
 
 export async function POST(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;
@@ -115,7 +118,7 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().startsWith("multipart/form-data")) return jsonError("multipart/form-data 요청만 지원합니다.", 415);
 
-    // 권한이 확인된 회원만 저장소를 쓸 수 있다(파일 처리 전에 확인). 판단 기준은 STEP 06~10 에서 신규 권한 모델로 교체한다.
+    // 권한이 확인된 회원만 저장소를 쓸 수 있다(파일 처리 전에 확인). 판단 기준은 이미지·첨부 저장소를 새 DB 로 구현하는 STEP 18~25 에서 신규 권한 모델로 교체한다(그 전까지 접근 차단).
     const { data: profile } = await supabase.from("profiles").select("verification_status").eq("id", userId).maybeSingle();
     if (profile?.verification_status !== "approved") return jsonError("이용 권한이 있는 회원만 사진을 올릴 수 있습니다.", 403);
 
@@ -174,6 +177,8 @@ export async function POST(request: NextRequest) {
 
 // body: { kind, commentId } 는 댓글 1개의 사진, { kind, postId } 는 글 삭제 전 그 글 모든 댓글의 사진을 정리한다.
 export async function DELETE(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;
@@ -208,6 +213,8 @@ export async function DELETE(request: NextRequest) {
 
 // 권한이 확인된 회원이 호출하면 DB 정리 큐(사용자·관리자·연쇄 삭제로 남은 파일)를 처리한다. 입력 경로는 받지 않는다.
 export async function PATCH(request: NextRequest) {
+  const gate = legacyApiBlocked();
+  if (gate) return gate;
   try {
     const caller = await authenticate(request);
     if (caller instanceof NextResponse) return caller;

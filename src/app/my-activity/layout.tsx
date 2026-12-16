@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import ApprovedOnly from "@/components/ApprovedOnly";
+import MemberOnly from "@/components/MemberOnly";
 import SiteShell from "@/components/SiteShell";
 
 export default function MyActivityLayout({ children }: { children: ReactNode }) {
   return (
-    <ApprovedOnly>
+    <MemberOnly>
       <SiteShell>{children}</SiteShell>
-    </ApprovedOnly>
+    </MemberOnly>
   );
 }

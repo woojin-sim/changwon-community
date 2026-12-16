@@ -6,6 +6,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { BRAND_NAME } from "@/config/brand";
+import { sanitizeNext, withNext } from "@/lib/safeNext";
+
+// 로그인 직후 이동 경로: 닉네임 설정을 마쳤으면 원래 가려던 경로(next), 아니면 프로필 설정 화면(완료 후 next 로 복귀).
+// 프로필 조회가 실패해도 프로필 설정 화면이 상태를 다시 확인하므로 권한이 넓어지지 않는다.
+async function postLoginPath(supabase: ReturnType<typeof createClient>, userId: string, next: string) {
+  const { data, error } = await supabase.from("profiles").select("nickname").eq("id", userId).maybeSingle();
+  return !error && data?.nickname ? next : withNext("/profile-setup", next);
+}
 
 export default function AuthPage() {
   const router = useRouter();
@@ -26,10 +34,12 @@ export default function AuthPage() {
 
     // 서버 가드가 보낸 경우(?reason=session)에는 자동으로 홈으로 보내지 않는다. 서버가 세션을 인정하지 않았는데
     // 브라우저 세션만 보고 홈으로 되돌리면 / ↔ /auth 재로드가 무한 반복된다.
-    const sentByGuard = new URLSearchParams(window.location.search).get("reason") === "session";
+    const params = new URLSearchParams(window.location.search);
+    const sentByGuard = params.get("reason") === "session";
+    const next = sanitizeNext(params.get("next"));
 
-    // 서버가 검증한 사용자(getUser)가 있을 때만 홈으로 보낸다. 확인에 실패하면 로그인 화면에 남는다.
-    supabase.auth.getUser().then(({ data, error }) => {
+    // 서버가 검증한 사용자(getUser)가 있을 때만 이동한다. 확인에 실패하면 로그인 화면에 남는다.
+    supabase.auth.getUser().then(async ({ data, error }) => {
       if (!active) return;
       if (!error && data.user) {
         if (sentByGuard) {
@@ -37,7 +47,8 @@ export default function AuthPage() {
           setChecking(false);
           return;
         }
-        router.replace("/");
+        const target = await postLoginPath(supabase, data.user.id, next);
+        if (active) router.replace(target);
         return;
       }
       setUserEmail(null);
@@ -61,7 +72,8 @@ export default function AuthPage() {
     if (error || !data.user) {
       throw new Error("로그인 세션을 확인하지 못했습니다. 다시 시도해 주세요.");
     }
-    router.replace("/");
+    router.replace(await postLoginPath(supabase, data.user.id, sanitizeNext(new URLSearchParams(window.location.search).get("next"))));
+    router.refresh();
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -171,7 +183,7 @@ export default function AuthPage() {
               {userEmail}
             </p>
             <p className="mt-3 text-sm text-gray-500">
-              현재는 계정 생성 단계입니다.
+              현재 계정으로 이 화면에 접근할 수 없어 로그인 화면으로 이동했습니다. 계정을 바꾸려면 로그아웃해 주세요.
             </p>
             <button
               onClick={handleLogout}

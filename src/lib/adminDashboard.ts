@@ -1,4 +1,4 @@
-// STEP 58: 통합 운영 대시보드. 화면의 관리자 확인은 안내용이며 집계 RPC 가 midhigh_admins 로 다시 검사한다.
+// 통합 운영 대시보드. 화면의 관리자 확인은 안내용이며 집계 RPC 는 STEP 40 에서 신규 DB 에 is_admin() 기반으로 다시 구현한다.
 // 값이 없거나 형식이 틀리면 0 으로 바꾸지 않고 null(미집계)로 둔다.
 export const DASHBOARD_RPC = {
   summary: "admin_dashboard_summary",

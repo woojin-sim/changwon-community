@@ -71,3 +71,6 @@ next-env.d.ts
 *.step*-backup.txt
 *.step*.backup.txt
 * copy.txt
+
+# local-supabase dev build output (npm run dev:local)
+/.next-local/

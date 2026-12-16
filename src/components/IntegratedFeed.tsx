@@ -462,7 +462,7 @@ export default function IntegratedFeed({ embedded = false }: { embedded?: boolea
 
         {loading ? (
           <p className="py-16 text-center text-gray-500">게시글을 불러오는 중입니다...</p>
-        ) : !loggedIn ? (
+        ) : !loggedIn && !errorMessage ? (
           <div className={`${gutter} py-16 text-center`}>
             <p className="text-gray-600">로그인 후 통합피드를 이용할 수 있습니다.</p>
             <Link href="/auth" className="mt-5 inline-block rounded-lg bg-blue-600 px-5 py-3 text-sm text-white">

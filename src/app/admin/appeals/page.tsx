@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { checkIsAdmin } from "@/lib/adminAccess";
 import AdminNav from "@/components/AdminNav";
 import {
   APPEAL_STATUS_LABELS,
@@ -24,7 +25,7 @@ function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ko-KR");
 }
 
-// 이의신청 목록·결정은 RPC 가 midhigh_admins 로 다시 검사한다. 인용하면 해당 제재가 DB 에서 함께 해제된다.
+// 이의신청 목록·결정 RPC 는 신고·제재 STEP(42~45)에서 신규 DB 에 is_admin() 기반으로 다시 구현한다. 인용하면 해당 제재가 DB 에서 함께 해제된다.
 export default function AdminAppealsPage() {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -47,12 +48,7 @@ export default function AdminAppealsPage() {
         setError("로그인이 필요합니다.");
         return;
       }
-      const { data: admin, error: adminError } = await supabase
-        .from("midhigh_admins")
-        .select("user_id")
-        .eq("user_id", auth.user.id)
-        .maybeSingle();
-      if (adminError || !admin) {
+      if (!(await checkIsAdmin(supabase))) {
         setAuthorized(false);
         setError("관리자 권한이 없습니다.");
         return;

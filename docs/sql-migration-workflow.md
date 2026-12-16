@@ -4,6 +4,7 @@
 
 ## 현재 상태
 - `supabase/migrations/20261216000000_step05_foundation.sql`(STEP 05, 관리자 권한 기반)은 **승인 `CONFIRMED 심우진 2026-12-16` 후 운영자가 신규 프로젝트에 적용했다(로컬·원격 이력 1건 일치).** 적용된 파일은 수정하지 않으며 변경은 새 마이그레이션으로 한다. 로컬 pgTAP·e2e 결과와 원격 읽기 전용 검증 결과는 `docs/database-test-plan.md`. 설계는 `docs/database-architecture.md`, 기존 코드 의존성 교체 계획은 `docs/auth-dependency-plan.md`.
+- `supabase/migrations/20261216142000_step06_profiles.sql`(STEP 06, 회원 프로필·닉네임 기반)도 **승인 `CONFIRMED 심우진 2026-12-16` 후 운영자가 같은 프로젝트에 적용했다(로컬·원격 이력 2건 일치).** 원격 읽기 전용 검증은 `docs/database-test-plan.md` 7-1-3. 마찬가지로 수정하지 않는다.
 - 원격 대상은 신규 프로젝트 `fqhhxqvqmuzysexvolpg` 로 연결되어 있다(`supabase/.temp`, Git 제외). 도구는 이 ref 가 아니면 원격 명령을 차단한다. `.env.local` 은 Git 에서 제외된다.
 - `supabase/config.toml` 의 `project_id` 는 `changwon-community` 이다. 이전 서비스 프로젝트 ref 로 link 하지 않는다.
 - 도구(`scripts/db/*`)는 `supabase/migrations/` 만 스캔하므로 `reference/` 의 SQL 은 자동 실행되지 않는다.

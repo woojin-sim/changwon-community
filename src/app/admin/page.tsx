@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { checkIsAdmin } from "@/lib/adminAccess";
 import { BRAND_NAME } from "@/config/brand";
 import AdminNav from "@/components/AdminNav";
 import AdminOpsAlerts from "@/components/AdminOpsAlerts";
@@ -80,7 +81,7 @@ function MiniBars({ rows, field, unit, color }: { rows: StatsRow[]; field: (row:
   );
 }
 
-// 관리자 확인은 안내용이다. 세 집계 RPC 가 midhigh_admins 로 다시 검사하므로 비관리자는 데이터를 받지 못한다.
+// 관리자 확인은 안내용이다. 집계 RPC 는 STEP 40 에서 신규 DB 에 is_admin() 기반으로 다시 구현하며 그 전에는 데이터를 받지 못한다.
 export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -104,8 +105,7 @@ export default function AdminDashboardPage() {
         setError("로그인이 필요합니다.");
         return;
       }
-      const { data: admin, error: adminError } = await supabase.from("midhigh_admins").select("user_id").eq("user_id", auth.user.id).maybeSingle();
-      if (adminError || !admin) {
+      if (!(await checkIsAdmin(supabase))) {
         setAuthorized(false);
         setError("관리자 권한이 없습니다.");
         return;

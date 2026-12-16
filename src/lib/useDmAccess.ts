@@ -25,12 +25,12 @@ export function useDmAccess(supabase: SupabaseClient): DmAccess {
         }
         const { data, error } = await supabase
           .from("profiles")
-          .select("verification_status")
+          .select("nickname, status")
           .eq("id", auth.user.id)
           .maybeSingle();
         if (cancelled) return;
         if (error) setAccess({ status: "error" });
-        else setAccess({ status: "member", approved: data?.verification_status === "approved" });
+        else setAccess({ status: "member", approved: data?.status === "active" && Boolean(data?.nickname) });
       } catch {
         if (!cancelled) setAccess({ status: "error" });
       }

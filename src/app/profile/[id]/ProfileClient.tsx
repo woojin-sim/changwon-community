@@ -65,7 +65,7 @@ export default function PublicProfilePage() {
   const [errorMessage, setErrorMessage] = useState("");
   // STEP 51: 다른 회원 프로필에서만 조회되는 공개 지역과 게시글·댓글 탭
   const [region, setRegion] = useState<ProfileRegion | null>(null);
-  // STEP 51-2: 공개 프로필 정보(사진·관심 교과·한 줄 자기소개). 없으면 항목을 생략한다.
+  // STEP 51-2: 공개 프로필 정보(사진·관심 항목·한 줄 자기소개). 없으면 항목을 생략한다.
   const [extras, setExtras] = useState<ProfileExtras | null>(null);
   const [tab, setTab] = useState<"posts" | "comments">("posts");
   const [commentPage, setCommentPage] = useState(1);
