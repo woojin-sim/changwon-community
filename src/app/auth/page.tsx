@@ -156,9 +156,8 @@ export default function AuthPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm">
-        <Link href="/" className="text-2xl font-extrabold">
-          <span className="text-blue-600">MID</span>
-          <span className="text-gray-900">HIGH</span>
+        <Link href="/" className="text-2xl font-extrabold text-gray-900">
+          {BRAND_NAME}
         </Link>
 
         {checking ? (

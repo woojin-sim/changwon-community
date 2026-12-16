@@ -164,9 +164,11 @@ export function lintAll(files, options) {
   return { ok: results.every((r) => r.errors.length === 0), results };
 }
 
-// 검토한 내용과 적용할 내용이 같음을 보증하는 토큰: 정렬된 파일명+내용(줄바꿈 정규화)의 SHA-256 앞 12자.
-export function approvalToken(files) {
+// 검토한 내용과 적용할 내용이 같음을 보증하는 토큰: 대상 프로젝트 ref + 정렬된 파일명+내용(줄바꿈 정규화)의 SHA-256 앞 12자.
+// 승인 헤더(operator-approval)도 내용에 포함되므로 SQL·승인 기록·대상 프로젝트 중 하나라도 바뀌면 기존 토큰은 무효가 된다.
+export function approvalToken(files, projectRef = "") {
   const hash = createHash("sha256");
+  hash.update(`project:${projectRef}\0`);
   for (const f of [...files].sort((a, b) => (a.name < b.name ? -1 : 1))) {
     hash.update(`${f.name}\0${f.content.replace(/\r\n/g, "\n")}\0`);
   }

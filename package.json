@@ -13,7 +13,9 @@
     "db:lint": "node scripts/db/migrate.mjs lint",
     "db:status": "node scripts/db/migrate.mjs status",
     "db:plan": "node scripts/db/migrate.mjs plan",
-    "db:apply": "node scripts/db/migrate.mjs apply"
+    "db:apply": "node scripts/db/migrate.mjs apply",
+    "db:test": "node scripts/db/run-local-tests.mjs",
+    "db:test:e2e": "node scripts/db/local-e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -34,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "playwright": "^1.65.0",
+    "supabase": "3.6.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

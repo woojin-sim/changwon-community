@@ -5,7 +5,7 @@ import { BRAND } from "@/config/brand";
 // 법률 검토 전 초안이다. 신규 서비스의 수집 항목·보유 기간은 STEP 05 이후 DB 설계와 함께 확정하므로,
 // 확정되지 않은 사항은 <Todo> 로 표시한다. 게시 전에 모든 <Todo> 를 해소하고 robots 설정(noindex)과 초안 배너를 제거해야 한다.
 export const metadata = {
-  title: `개인정보 처리방침(초안) | ${BRAND.displayName}`,
+  title: "개인정보 처리방침(초안)",
   robots: { index: false, follow: false },
 };
 

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { BRAND_NAME } from "@/config/brand";
 
 // 비밀번호 재설정 메일의 링크로 들어오는 화면이다. 링크의 코드가 브라우저 세션으로 교환된 경우에만 새 비밀번호를 받는다.
 export default function ResetPasswordPage() {
@@ -66,9 +67,8 @@ export default function ResetPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm">
-        <Link href="/" className="text-2xl font-extrabold">
-          <span className="text-blue-600">MID</span>
-          <span className="text-gray-900">HIGH</span>
+        <Link href="/" className="text-2xl font-extrabold text-gray-900">
+          {BRAND_NAME}
         </Link>
         <h1 className="mt-8 text-2xl font-bold text-gray-900">새 비밀번호 설정</h1>
 

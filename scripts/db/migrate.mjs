@@ -6,11 +6,12 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { approvalToken, lintAll, newMigration } from "./migration-lint.mjs";
+import { assertSafeCliArgs, blockedCommandReason, checkTarget, collectTargets, redactSecrets } from "./project-guard.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIGRATIONS = join(ROOT, "supabase", "migrations");
-const LINK_MARKER = join(ROOT, "supabase", ".temp", "project-ref");
-const CLI = ["supabase@3.2.0"]; // 버전 고정: npx 로 실행하며 package.json 의존성은 바꾸지 않는다.
+// 설치된 로컬 CLI(node_modules/supabase)를 Node 로 직접 실행한다. npx·셸을 거치지 않으므로 버전이 package-lock 과 일치하고 인자가 셸에 해석되지 않는다.
+const CLI_ENTRY = join(ROOT, "node_modules", "supabase", "dist", "supabase.js");
 
 function loadFiles() {
   if (!existsSync(MIGRATIONS)) return [];
@@ -30,19 +31,30 @@ function printLint(report) {
 }
 
 function runCli(args) {
-  const isWin = process.platform === "win32";
-  const res = spawnSync(isWin ? "npx.cmd" : "npx", ["--yes", ...CLI, ...args], { cwd: ROOT, stdio: "inherit", shell: isWin });
+  const safe = assertSafeCliArgs(args);
+  if (!safe.ok) { console.error(`BLOCKED: ${safe.reason}`); return 1; }
+  if (!existsSync(CLI_ENTRY)) { console.error("BLOCKED: 설치된 Supabase CLI(node_modules/supabase)를 찾을 수 없습니다. npm ci 후 다시 실행하세요."); return 1; }
+  // 출력은 비밀값을 가린 뒤에만 표시한다. CLI 는 확인 프롬프트가 필요 없도록 stdin 을 연결하지 않는다.
+  const res = spawnSync(process.execPath, [CLI_ENTRY, ...args], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", shell: false });
+  if (res.stdout) process.stdout.write(redactSecrets(res.stdout));
+  if (res.stderr) process.stderr.write(redactSecrets(res.stderr));
   return res.status ?? 1;
 }
 
+// 원격 명령 전에 연결 대상이 창부대로 신규 프로젝트인지 확인한다. 확인할 수 없거나 다르면 실행하지 않는다.
+// 통과하면 검증된 프로젝트 ref 를 반환하며, 승인 토큰이 이 값에 묶인다.
 function requireLinked() {
-  if (existsSync(LINK_MARKER)) return true;
-  console.error("BLOCKED: 원격 프로젝트가 연결되지 않았습니다(supabase/.temp/project-ref 없음). 운영자가 한 번 'npx supabase@3.2.0 login' 과 'npx supabase@3.2.0 link --project-ref <ref>' 를 실행해야 합니다.");
-  return false;
+  const targets = collectTargets(ROOT);
+  const check = checkTarget(targets);
+  if (check.ok) return targets.linkedRef;
+  console.error(`BLOCKED: ${check.reason} 운영자가 신규 프로젝트로 연결했는지 확인하세요(참고: docs/sql-migration-workflow.md). 값은 출력하지 않습니다.`);
+  return null;
 }
 
 function main(argv) {
   const [cmd, ...rest] = argv;
+  const blocked = blockedCommandReason(cmd);
+  if (blocked) { console.error(`BLOCKED: ${blocked}`); return 2; }
   switch (cmd) {
     case "new": {
       const made = newMigration(rest[0]);
@@ -62,7 +74,7 @@ function main(argv) {
     }
     case "status": {
       if (!requireLinked()) return 3;
-      return runCli(["migration", "list", "--linked"]); // 읽기 전용: 로컬·원격 이력 비교
+      return runCli(["migration", "list", "--remote"]); // 읽기 전용: 로컬·원격 이력 비교
     }
     case "plan": {
       const files = loadFiles();
@@ -71,10 +83,11 @@ function main(argv) {
       if (!report.ok) return 1;
       const pending = report.results.filter((r) => r.gate !== "CONFIRMED").length;
       if (pending) console.log(`\n주의: 운영자 승인(CONFIRMED) 전 파일 ${pending}개. 적용하려면 승인 기록 후 다시 plan 을 실행하세요.`);
-      if (!requireLinked()) return 3;
-      const code = runCli(["db", "push", "--linked", "--dry-run"]); // 원격 변경 없음
+      const projectRef = requireLinked();
+      if (!projectRef) return 3;
+      const code = runCli(["db", "push", "--remote", "--dry-run"]); // 원격 변경 없음
       if (code !== 0) return code;
-      console.log(`\n승인 토큰: ${approvalToken(files)}  (파일 내용이 바뀌면 달라집니다)`);
+      console.log(`\n승인 토큰: ${approvalToken(files, projectRef)}  (대상 프로젝트나 파일 내용이 바뀌면 달라집니다)`);
       console.log("위 변경 목록을 검토·승인한 뒤: npm run db:apply -- --approve <토큰>");
       return 0;
     }
@@ -85,14 +98,15 @@ function main(argv) {
       const report = lintAll(files, { strict: true });
       printLint(report);
       if (!report.ok) { console.error("BLOCKED: 검사 실패 또는 운영자 승인(CONFIRMED) 미기록 파일이 있어 적용하지 않습니다."); return 1; }
-      const token = approvalToken(files);
+      const projectRef = requireLinked();
+      if (!projectRef) return 3;
+      const token = approvalToken(files, projectRef);
       if (!given || given !== token) {
-        console.error("BLOCKED: --approve 토큰이 없거나 현재 파일 내용과 일치하지 않습니다. npm run db:plan 으로 변경을 다시 확인하세요.");
+        console.error("BLOCKED: --approve 토큰이 없거나 현재 대상 프로젝트·파일 내용과 일치하지 않습니다. npm run db:plan 으로 변경을 다시 확인하세요.");
         return 1;
       }
-      if (!requireLinked()) return 3;
       // 토큰·승인 헤더·위험 SQL 검사를 모두 통과한 뒤에만 도달한다. 에이전트 모드 CLI 는 --yes 없이는 아무것도 적용하지 않는다.
-      return runCli(["db", "push", "--linked", "--yes"]);
+      return runCli(["db", "push", "--remote", "--yes"]);
     }
     default:
       console.log("사용법: node scripts/db/migrate.mjs <new <이름> | lint | status | plan | apply --approve <토큰>>");
