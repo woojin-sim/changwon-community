@@ -1,0 +1,16 @@
+-- MIDHIGH migration: step53_baseline_noop
+-- operator-approval: CONFIRMED woojin-sim 2026-11-23
+-- (운영자가 아래 내용을 확인한 뒤 'CONFIRMED <승인자> <YYYY-MM-DD>' 로 바꾸면 최초 db:apply 대상이 된다.)
+-- risk-ack:
+-- rollback: 없음(실행 내용 없음). 이력 행만 삭제하려면 'supabase migration repair --status reverted 20261123000000' (운영자 승인 필요)
+--
+-- 기준선 기록 전용(no-op). 이 파일은 스키마를 만들거나 바꾸지 않는다.
+--
+-- 배경: 2026-11-23 읽기 전용 MCP 확인 결과 원격 DB 에는 supabase_migrations 스키마(이력)가 없고,
+-- STEP 40~53 의 SQL(scripts/sql/*.sql)은 Supabase SQL Editor 로 수동 적용되었다.
+-- 객체 존재 대조(함수·테이블)에서 STEP 40~53 항목은 확인되었고, 아래는 적용되지 않은 상태로 확인되었다.
+--   - scripts/sql/step54-1-rich-content*.sql : 미적용(STEP 54 미착수)
+--   - step42-3 의 midhigh_bootstrap_verify_operator / midhigh_bootstrap 스키마 : 1회용 객체로 현재 없음
+-- 따라서 기존 수동 SQL 을 이 폴더로 옮기거나 재실행하지 않고, 이후 변경만 마이그레이션으로 관리한다.
+-- 최초 db push 시 이 파일만 실행되며(아무 변경 없음) 원격에 이력 테이블이 새로 생성된다.
+select 1;

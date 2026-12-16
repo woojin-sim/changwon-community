@@ -1,0 +1,9 @@
+{
+  "_comment": "예시 파일이며 적용되지 않는다. Vercel Pro 이상에서만 매시간 실행이 가능하다(Hobby 는 하루 1회로 제한되며 매시간 식은 배포가 실패한다). 사용하려면 프로젝트 루트의 vercel.json 으로 복사하고 '_comment' 키는 지운다. Vercel 은 CRON_SECRET 환경 변수가 설정되어 있으면 Authorization: Bearer <CRON_SECRET> 을 자동으로 붙여 GET 호출한다. TEACHER_DOC_RETENTION_EXECUTE=yes 가 없으면 mode=execute 라도 삭제하지 않는다.",
+  "crons": [
+    {
+      "path": "/api/teacher-document-retention?mode=execute",
+      "schedule": "17 * * * *"
+    }
+  ]
+}

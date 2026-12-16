@@ -1,0 +1,26 @@
+# 예시 파일이며 적용되지 않는다(.github/workflows 밖에 있음). Vercel Pro 가 아닌 배포에서 쓸 때만 .github/workflows/ 로 복사한다.
+# GitHub Actions 의 schedule 은 수 분~수십 분 지연되거나 건너뛸 수 있어 24시간 정리 목표의 보장이 약하다.
+# 저장소 Secrets 에 RETENTION_BASE_URL(https://<배포 도메인>), CRON_SECRET 을 등록해야 하며 값은 파일에 적지 않는다.
+name: teacher-document-retention
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: teacher-document-retention
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call retention endpoint
+        env:
+          BASE_URL: ${{ secrets.RETENTION_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/teacher-document-retention?mode=execute"
