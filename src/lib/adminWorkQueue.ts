@@ -64,10 +64,11 @@ export function elapsedText(from: string, now: number = Date.now()): string {
   return hours < 24 ? `${hours}시간` : `${Math.floor(hours / 24)}일`;
 }
 
-export function describeWorkTask(task: WorkTask, now: number = Date.now()): WorkTaskView {
+// now 의 기본값을 매개변수에서 계산하면 prerender 중에도 Date.now() 가 평가되므로, 시각이 필요한 분기에서만 읽는다.
+export function describeWorkTask(task: WorkTask, now?: number): WorkTaskView {
   if (task.pending === null) return { state: "failed", countText: "조회 실패", waitText: "", overdueText: "" };
   if (task.pending === 0) return { state: "clear", countText: "0건 · 처리 완료", waitText: "", overdueText: "" };
-  const age = task.oldestAt ? elapsedText(task.oldestAt, now) : "";
+  const age = task.oldestAt ? elapsedText(task.oldestAt, now ?? Date.now()) : "";
   return {
     state: "pending",
     countText: `${task.pending.toLocaleString("ko-KR")}건`,

@@ -39,8 +39,15 @@ STEP 02 에서 MIDHIGH 전용 기능(교사 인증·익명·교사 전용)의 �
 - `reference/midhigh-scripts/*.test.mjs` 는 이전 소스를 전제로 하므로 재사용하려면 신규 구조에 맞게 다시 작성한다.
 - 테스트 계정·시험 환경 스크립트(`reference/midhigh-scripts/setup-test-env.ps1` 등)는 신규 환경 구성 후 새로 작성한다.
 
-## 정적 검사 결과 후속 (STEP 02 시점, 의존성은 임시 연결로 검사했고 현재는 제거됨)
-- TypeScript 오류 1건: `src/app/layout.tsx` 의 `LayoutProps`(작업 전부터 있던 오류, Next.js 타입 생성 전이라 미해결로 추정). 환경 구성(STEP 04) 후 의존성 설치·타입 생성 상태에서 다시 확인하고, 남으면 수정한다.
-- ESLint 오류 3건(보존한 기존 코드의 React Hooks 규칙): `src/components/StoredImage.tsx`(`set-state-in-effect`), `src/components/BoardPage.tsx`(`immutability`), `src/app/admin/reports/page.tsx`(`set-state-in-effect`). 경고 6건(`exhaustive-deps`, `no-img-element`, 불필요한 `eslint-disable` 등)은 `BoardPage.tsx` 등에 있다. 각 화면을 개편하는 STEP(게시판·관리자 신고 화면)에서 함께 해결한다.
-- 미검증: `npm run build`, 실행 중 화면·OAuth·DB 연동 기능. 신규 환경(STEP 04)과 인증·DB(STEP 05~10) 구성 후 STEP 별로 검증한다.
+## 정적 검사 결과 후속 (STEP 02 시점 기록, STEP 04 에서 처리 결과를 아래에 덧붙임)
+- TypeScript 오류 1건: `src/app/layout.tsx` 의 `LayoutProps`. **STEP 04 해결**: 코드 결함이 아니라 `next typegen`/`next dev`/`next build` 가 생성하는 전역 타입이라, `npm run typecheck`(= `next typegen && tsc --noEmit`)로 검사하도록 정리했다. 결과 0건.
+- ESLint 오류 3건·경고 6건. **STEP 04 해결**: `StoredImage.tsx`·`admin/reports/page.tsx`(효과 안 동기 setState 제거), `BoardPage.tsx`(`loadAttachments` 를 `useCallback` 으로 사용 전에 선언, 미사용 상수·잘못 놓인 `eslint-disable` 정리). 규칙 비활성화·기능 삭제 없음. 결과 오류 0건·경고 0건.
+- 프로덕션 빌드: **STEP 04 해결**. `Date.now()` 를 prerender 중 평가하던 `/admin`(`adminWorkQueue.describeWorkTask`)·`/admin/honors`(연도 초기값)를 조회 시점 계산으로 바꿔 `npm run build` 가 통과한다.
+- 여전히 미검증: 인증·OAuth·DB 연동 기능과 실제 화면 동작(신규 DB 스키마 없음). 인증·DB(STEP 05~10) 구성 후 STEP 별로 검증한다.
 - 교사 인증·관리자 권한 의존성(`verification_status`, `midhigh_is_approved_peer`, `midhigh_admins`, `*_teacher_required` 오류 코드)은 위 'STEP 06~10' 절 기준으로 해결한다.
+
+## STEP 04 기록 (개발 환경·테스트 체계)
+- 명령: `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`(마이그레이션 도구 오프라인 테스트 5건), `npm.cmd run build`.
+- 이식 필요한 이전 서비스 전용 테스트: `reference/midhigh-scripts/*.test.mjs`(약 30건: 첨부·아바타·쪽지·알림·팔로우·게시판·마이페이지·투표·미디어·신고·제재·관리자 대시보드·광고·업무 큐·칭호·회원 등급 등)는 이전 소스·DB 를 전제로 하므로 `npm test` 대상이 아니다. 해당 기능을 신규 스키마에 맞게 개편하는 STEP 에서 다시 작성한다. `verify-*-live.mjs`·`setup-test-env.ps1` 은 이전 운영 DB 를 가리키므로 실행하지 않고 신규 환경용으로 새로 작성한다.
+- 개발 서버 확인(`/`, `/privacy`, `/admin`): 200 응답, `<html lang="ko">`, 제목 "창부대로". `/guide` 는 리다이렉트 페이지라 dev 에서 `instant` 검증 메시지가 출력된다(동작에는 영향 없음, 가이드 화면 개편 때 확인).
+- 프로덕션 빌드 도중 새 DB 스키마가 없어서 생기는 오류는 없었다(데이터 조회는 모두 런타임 클라이언트 호출).

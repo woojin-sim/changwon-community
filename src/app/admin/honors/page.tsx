@@ -88,7 +88,8 @@ export default function AdminHonorsPage() {
   const supabase = useMemo(() => createClient(), []);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [overviewError, setOverviewError] = useState("");
-  const [year, setYear] = useState(() => new Date(Date.now() + 9 * 3_600_000).getUTCFullYear());
+  // 현재 연도는 prerender 시점이 아니라 조회 시점에 정한다.
+  const [year, setYear] = useState<number | null>(null);
   const [sort, setSort] = useState("posts");
   const [activity, setActivity] = useState<Activity | null>(null);
   const [activityError, setActivityError] = useState("");
@@ -116,7 +117,8 @@ export default function AdminHonorsPage() {
   const loadActivity = useCallback(async () => {
     setLoadingActivity(true);
     setActivityError("");
-    const { data, error } = await supabase.rpc("admin_honor_annual_activity", { p_year: year, p_sort: sort });
+    const targetYear = year ?? new Date(Date.now() + 9 * 3_600_000).getUTCFullYear();
+    const { data, error } = await supabase.rpc("admin_honor_annual_activity", { p_year: targetYear, p_sort: sort });
     setLoadingActivity(false);
     const parsed = error ? null : parseActivity(data);
     if (!parsed) {
@@ -214,7 +216,7 @@ export default function AdminHonorsPage() {
                   void loadActivity();
                 }}
               >
-                <input type="number" aria-label="연도" min={2000} max={2100} value={year} onChange={(e) => setYear(Number(e.target.value))} className={`${selectClass} w-28`} />
+                <input type="number" aria-label="연도" min={2000} max={2100} value={year ?? activity?.year ?? ""} onChange={(e) => setYear(Number(e.target.value))} className={`${selectClass} w-28`} />
                 <select aria-label="정렬 기준" value={sort} onChange={(e) => setSort(e.target.value)} className={selectClass}>
                   {SORTS.map((s) => (
                     <option key={s.value} value={s.value}>

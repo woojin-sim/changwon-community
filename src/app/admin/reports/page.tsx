@@ -21,6 +21,9 @@ const PAGE_SIZE = 20;
 
 type ReportEvent = { id: number; from_status: string; to_status: string; note: string | null; created_at: string };
 
+// authorized 가 null 이면 권한 판단 전에 예외가 발생한 경우라 기존 값을 유지한다.
+type ReportsResult = { authorized: boolean | null; error: string; rows: AdminReportRow[] | null };
+
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("ko-KR");
@@ -29,10 +32,13 @@ function formatDate(value: string): string {
 // 신고 목록 조회·상태 변경은 모두 SECURITY DEFINER RPC 가 midhigh_admins 로 다시 검사한다. 이 화면의 권한 확인은 안내용이다.
 // 경고·활동 제한·숨김 조치는 ReportModerationPanel 이 신고 번호만 RPC 에 전달한다(대상은 서버가 결정).
 export default function AdminReportsPage() {
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"" | ReportStatus>("");
   const [page, setPage] = useState(1);
+  // 조회 조건이 바뀌면 해당 조건의 결과가 도착할 때까지 로딩 상태로 본다.
+  const requestKey = `${statusFilter}|${page}`;
+  const loading = loadedKey !== requestKey;
   const [rows, setRows] = useState<AdminReportRow[]>([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
@@ -42,49 +48,52 @@ export default function AdminReportsPage() {
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [events, setEvents] = useState<Record<number, ReportEvent[] | "loading">>({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const fetchReports = useCallback(async (): Promise<ReportsResult> => {
     try {
       const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) {
-        setAuthorized(false);
-        setError("로그인이 필요합니다.");
-        return;
-      }
+      if (!auth.user) return { authorized: false, error: "로그인이 필요합니다.", rows: null };
       const { data: admin, error: adminError } = await supabase
         .from("midhigh_admins")
         .select("user_id")
         .eq("user_id", auth.user.id)
         .maybeSingle();
-      if (adminError || !admin) {
-        setAuthorized(false);
-        setError("관리자 권한이 없습니다.");
-        return;
-      }
-      setAuthorized(true);
+      if (adminError || !admin) return { authorized: false, error: "관리자 권한이 없습니다.", rows: null };
       const { data, error: rpcError } = await supabase.rpc(REPORT_RPC.adminList, {
         p_status: statusFilter === "" ? null : statusFilter,
         p_page: page,
       });
-      if (rpcError) {
-        setError(describeReportAdminError(rpcError));
-        return;
-      }
-      const parsed = parseAdminReports(data);
-      setRows(parsed);
-      setTotal(parsed[0]?.total_count ?? 0);
+      if (rpcError) return { authorized: true, error: describeReportAdminError(rpcError), rows: null };
+      return { authorized: true, error: "", rows: parseAdminReports(data) };
     } catch {
-      setError(describeReportAdminError(null));
-    } finally {
-      setLoading(false);
+      return { authorized: null, error: describeReportAdminError(null), rows: null };
     }
   }, [statusFilter, page]);
 
+  const applyResult = useCallback((key: string, result: ReportsResult) => {
+    setError(result.error);
+    if (result.authorized !== null) setAuthorized(result.authorized);
+    if (result.rows) {
+      setRows(result.rows);
+      setTotal(result.rows[0]?.total_count ?? 0);
+    }
+    setLoadedKey(key);
+  }, []);
+
+  const load = useCallback(async () => {
+    applyResult(`${statusFilter}|${page}`, await fetchReports());
+  }, [applyResult, fetchReports, statusFilter, page]);
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    const key = `${statusFilter}|${page}`;
+    void fetchReports().then((result) => {
+      if (!cancelled) applyResult(key, result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchReports, applyResult, statusFilter, page]);
 
   // 조치 후 상태 표시만 갱신한다. 로딩 화면으로 바뀌면 열려 있는 조치 패널의 안내가 사라진다.
   const refreshRows = useCallback(async () => {
@@ -122,6 +131,7 @@ export default function AdminReportsPage() {
         delete next[row.id];
         return next;
       });
+      setLoadedKey(null);
       await load();
     } catch {
       setError(describeReportAdminError(null));

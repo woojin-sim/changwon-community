@@ -299,8 +299,6 @@ function categoryLabel(config: BoardConfig, post: Post): string | null {
   return config.categories ? freeBoardCategoryLabel(post) : null;
 }
 
-const NO_FILTERS: FreeBoardFilters = { category: null, topic: null };
-
 type BoardQuery =
   | { value: { filters: FreeBoardFilters; term: string }; error: null }
   | { value: null; error: string };
@@ -636,6 +634,47 @@ export default function BoardPage({ board = "free" }: { board?: BoardKey } = {})
 
   );
 
+  const loadAttachments = useCallback(async (post: Post) => {
+    if (!config.attachments) return;
+    setAttachmentsLoading(true);
+    try {
+      const supabase = createClient();
+      const folder = attachmentPrefix(post);
+      const { data: objects, error } = await supabase.storage
+        .from(ATTACHMENT_BUCKET)
+        .list(folder, { limit: 100, sortBy: { column: "name", order: "asc" } });
+      if (error) throw error;
+      const next: Attachment[] = [];
+      for (const object of objects ?? []) {
+        if (!object.name || object.name === ".emptyFolderPlaceholder" || !object.id) continue;
+        const path = `${folder}/${object.name}`;
+        let previewUrl: string | null = null;
+        if (isImage(object.name)) {
+          const signed = await supabase.storage.from(ATTACHMENT_BUCKET)
+            .createSignedUrl(path, 3600);
+          if (signed.error) throw signed.error;
+          previewUrl = signed.data.signedUrl;
+        }
+        // 저장 경로는 영문 고유명, 사용자에게는 업로드 당시 원본 파일명 표시
+        const fileMetadata = object as typeof object & {
+          user_metadata?: { originalName?: unknown } | null;
+        };
+        const originalName = fileMetadata.user_metadata?.originalName;
+        next.push({
+          name: typeof originalName === "string" && originalName.trim()
+            ? originalName
+            : prettyFileName(object.name),
+          path,
+          size: Number(object.metadata?.size ?? 0),
+          previewUrl,
+        });
+      }
+      setAttachments(next);
+    } finally {
+      setAttachmentsLoading(false);
+    }
+  }, [config.attachments]);
+
   useEffect(() => {
 
     let active = true;
@@ -848,7 +887,7 @@ export default function BoardPage({ board = "free" }: { board?: BoardKey } = {})
 
     };
 
-  }, [config, loadComments]);
+  }, [config, loadComments, loadAttachments]);
 
   useEffect(() => {
 
@@ -945,86 +984,6 @@ export default function BoardPage({ board = "free" }: { board?: BoardKey } = {})
     setListPage(next);
 
     window.scrollTo({ top: 0 });
-
-  }
-
-  async function loadAttachments(post: Post) {
-
-    if (!config.attachments) return;
-
-    setAttachmentsLoading(true);
-
-    try {
-
-      const supabase = createClient();
-
-      const folder = attachmentPrefix(post);
-
-      const { data: objects, error } = await supabase.storage
-
-        .from(ATTACHMENT_BUCKET)
-
-        .list(folder, { limit: 100, sortBy: { column: "name", order: "asc" } });
-
-      if (error) throw error;
-
-      const next: Attachment[] = [];
-
-      for (const object of objects ?? []) {
-
-        if (!object.name || object.name === ".emptyFolderPlaceholder" || !object.id) continue;
-
-        const path = `${folder}/${object.name}`;
-
-        let previewUrl: string | null = null;
-
-        if (isImage(object.name)) {
-
-          const signed = await supabase.storage.from(ATTACHMENT_BUCKET)
-
-            .createSignedUrl(path, 3600);
-
-          if (signed.error) throw signed.error;
-
-          previewUrl = signed.data.signedUrl;
-
-        }
-
-        // 저장 경로는 영문 고유명, 사용자에게는 업로드 당시 원본 파일명 표시
-
-        const fileMetadata = object as typeof object & {
-
-          user_metadata?: { originalName?: unknown } | null;
-
-        };
-
-        const originalName = fileMetadata.user_metadata?.originalName;
-
-        next.push({
-
-          name: typeof originalName === "string" && originalName.trim()
-
-            ? originalName
-
-            : prettyFileName(object.name),
-
-          path,
-
-          size: Number(object.metadata?.size ?? 0),
-
-          previewUrl,
-
-        });
-
-      }
-
-      setAttachments(next);
-
-    } finally {
-
-      setAttachmentsLoading(false);
-
-    }
 
   }
 
@@ -1298,7 +1257,6 @@ export default function BoardPage({ board = "free" }: { board?: BoardKey } = {})
               {item.previewUrl && (
 
                 // eslint-disable-next-line @next/next/no-img-element
-
                 <img src={item.previewUrl} alt={prettyFileName(item.name)}
 
                   className="mb-3 max-h-80 max-w-full rounded-lg object-contain" />
@@ -3213,7 +3171,6 @@ export default function BoardPage({ board = "free" }: { board?: BoardKey } = {})
                         <div className="flex items-center gap-2">
 
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-
                           <img src={commentPreview} alt="첨부할 사진 미리보기" className="h-16 w-16 rounded-md border border-gray-200 object-cover" />
 
                           <button

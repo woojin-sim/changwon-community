@@ -15,24 +15,22 @@ function useSignedUrl(bucket: string, path: string | null | undefined) {
 
   useEffect(() => {
     if (!key || !path) return;
-    const cached = urlCache.get(key);
-    if (cached && cached.expiresAt > Date.now() + 60_000) {
-      setState({ key, url: cached.url, failed: false });
-      return;
-    }
+    const cacheKey = key;
+    const objectPath = path;
     let cancelled = false;
-    createClient()
-      .storage.from(bucket)
-      .createSignedUrl(path, SIGNED_URL_SECONDS)
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error || !data?.signedUrl) {
-          setState({ key, url: null, failed: true });
-          return;
-        }
-        urlCache.set(key, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_URL_SECONDS * 1000 });
-        setState({ key, url: data.signedUrl, failed: false });
-      });
+    async function resolveUrl(): Promise<string | null> {
+      const cached = urlCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
+      const { data, error } = await createClient()
+        .storage.from(bucket)
+        .createSignedUrl(objectPath, SIGNED_URL_SECONDS);
+      if (error || !data?.signedUrl) return null;
+      urlCache.set(cacheKey, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_URL_SECONDS * 1000 });
+      return data.signedUrl;
+    }
+    void resolveUrl().then((url) => {
+      if (!cancelled) setState({ key: cacheKey, url, failed: url === null });
+    });
     return () => {
       cancelled = true;
     };

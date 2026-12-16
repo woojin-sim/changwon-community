@@ -18,7 +18,11 @@ STEP 03 까지 완료된 **기반 정리·독립 환경 검증 상태**입니다
 
 ## 개발
 ```powershell
-npm.cmd install
-npm.cmd run dev
+npm.cmd ci            # 의존성 설치(package-lock.json 기준)
+npm.cmd run dev       # 개발 서버
+npm.cmd run typecheck # next typegen + tsc --noEmit
+npm.cmd run lint
+npm.cmd test          # 오프라인 마이그레이션 도구 테스트
+npm.cmd run build
 ```
 환경변수는 `.env.local` 에 두며 비밀값은 커밋하지 않습니다.
