@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test scripts/db-migrate.test.mjs scripts/step06.test.mjs",
+    "test": "node --test scripts/db-migrate.test.mjs scripts/step06.test.mjs scripts/step07.test.mjs",
     "db:new": "node scripts/db/migrate.mjs new",
     "db:lint": "node scripts/db/migrate.mjs lint",
     "db:status": "node scripts/db/migrate.mjs status",
@@ -17,7 +17,8 @@
     "db:apply": "node scripts/db/migrate.mjs apply",
     "db:test": "node scripts/db/run-local-tests.mjs",
     "db:test:e2e": "node scripts/db/local-e2e.mjs",
-    "db:test:legacy-api": "node scripts/db/local-legacy-api-e2e.mjs"
+    "db:test:legacy-api": "node scripts/db/local-legacy-api-e2e.mjs",
+    "db:test:oauth": "node scripts/db/local-oauth-e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# 값이 없는 자리표시자 예시만 추적한다(실제 supabase/.env 는 계속 제외).
+!supabase/.env.example
 
 # vercel
 .vercel

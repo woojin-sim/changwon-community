@@ -122,7 +122,7 @@ export default function ProfileSetupPage() {
             <p className="mt-3 text-sm text-gray-600">
               닉네임: <span className="font-semibold text-gray-900">{view.nickname}</span>
             </p>
-            <p className="mt-2 text-xs text-gray-500">설정한 닉네임은 현재 변경할 수 없습니다. 변경 정책은 추후 안내합니다.</p>
+            <p className="mt-2 text-xs text-gray-500">닉네임은 설정 후 60일마다 변경할 수 있도록 제공될 예정입니다. 변경 기능이 열리기 전까지는 바꿀 수 없습니다.</p>
             <Link href={nextPath} className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700">
               계속하기
             </Link>
@@ -133,7 +133,7 @@ export default function ProfileSetupPage() {
           <>
             <h1 className="mt-8 text-2xl font-bold text-gray-900">닉네임을 정해 주세요</h1>
             <p className="mt-2 text-sm text-gray-500">
-              {BRAND_NAME}에서 사용할 이름입니다. 한 번 정하면 변경할 수 없으니 신중하게 입력해 주세요.
+              {BRAND_NAME}에서 사용할 이름입니다. 닉네임은 설정 후 60일마다 변경할 수 있도록 제공될 예정이며, 변경 기능이 열리기 전까지는 바꿀 수 없으니 신중하게 입력해 주세요.
             </p>
             <form onSubmit={handleSubmit} className="mt-7 space-y-5">
               <div>

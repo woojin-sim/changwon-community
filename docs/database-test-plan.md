@@ -141,6 +141,9 @@ Docker Desktop, WSL, Supabase CLI 3.6.0(`devDependencies` 의 `supabase`, 사용
 
 메모: `db query --remote` 는 Management API 를 쓰므로 질의 텍스트에 특정 단어(`privilege_type` 등)가 있으면 전송 오류가 나는 경우가 있었다. 해당 열은 별칭(`aclexplode(...) as x(gr,ge,pt,gp)`)으로 바꿔 조회했다. `pg_catalog` 조회를 권장한다.
 
+### 7-1-4. STEP 07 소셜 로그인 콜백 e2e (로컬, SQL 변경 없음)
+`npm.cmd run db:test:oauth` — 로컬 앱(3100)·로컬 Supabase·로컬 메일함(Mailpit)만 사용하며 원격 주소·기존 회원이 있으면 즉시 중단한다. 실제 Google 코드 대신 이메일 매직링크 PKCE 코드로 `exchangeCodeForSession` 경로를 검증한다(가상 회원만 생성, 종료 후 회원·프로필·관리자·감사 기록 0/0/0/0 확인). 결과와 항목: `docs/step07-google-login.md` 5절. 실제 Google 계정 흐름은 2026-12-17 운영자가 로컬에서 수행해 성공했고(`docs/step07-google-login.md` 5-1), 시험 회원은 정리했다. 운영 도메인 기준 로그인은 NOT_TESTED. `db:test:legacy-api` 와 동시에 실행하지 않는다(빈 DB 전제).
+
 ## 8. 재현 절차 메모 (로컬 전용)
 - `npx.cmd supabase db reset --no-seed --network-id <네트워크>` 는 **기본이 로컬**이며 `--remote` 를 붙이지 않는다. 로컬 데이터는 모두 삭제되므로 실행 전 `auth.users`·`admin_roles`·`admin_audit_logs`·`storage.objects` 가 비어 있는지 확인한다. `npm run db:*` 도구는 원격 대상 `reset` 을 차단하므로 이 절차는 CLI 를 직접 쓴다.
 - 앱 마이그레이션이 없는 기준 상태가 필요하면 `--last 1`(마지막 로컬 마이그레이션 제외).

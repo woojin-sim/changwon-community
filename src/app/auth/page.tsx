@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { BRAND_NAME } from "@/config/brand";
+import SocialLoginButtons from "@/components/SocialLoginButtons";
+import { authErrorMessageFor } from "@/lib/auth/oauthCallback";
 import { sanitizeNext, withNext } from "@/lib/safeNext";
 
 // 로그인 직후 이동 경로: 닉네임 설정을 마쳤으면 원래 가려던 경로(next), 아니면 프로필 설정 화면(완료 후 next 로 복귀).
@@ -37,6 +39,14 @@ export default function AuthPage() {
     const params = new URLSearchParams(window.location.search);
     const sentByGuard = params.get("reason") === "session";
     const next = sanitizeNext(params.get("next"));
+
+    // 소셜 로그인 콜백이 돌려보낸 실패(질의) 또는 공급자가 해시로 돌려준 오류를 고정 문구로만 안내하고, 새로고침 시 반복되지 않도록 주소에서 지운다.
+    const urlError = authErrorMessageFor(params) || authErrorMessageFor(new URLSearchParams(window.location.hash.replace(/^#/, "")));
+    if (urlError) {
+      // 개발 모드(StrictMode)에서 효과가 두 번 실행되어도 첫 실행의 안내가 사라지지 않도록 정리 여부와 무관하게 설정한다.
+      queueMicrotask(() => setErrorMessage(urlError));
+      window.history.replaceState(null, "", withNext("/auth", next));
+    }
 
     // 서버가 검증한 사용자(getUser)가 있을 때만 이동한다. 확인에 실패하면 로그인 화면에 남는다.
     supabase.auth.getUser().then(async ({ data, error }) => {
@@ -300,6 +310,15 @@ export default function AuthPage() {
                       : "재설정 메일 보내기"}
               </button>
             </form>
+
+            {mode !== "forgot" && (
+              <div className="mt-6">
+                <p className="mb-3 flex items-center gap-3 text-xs text-gray-400 before:h-px before:flex-1 before:bg-gray-200 after:h-px after:flex-1 after:bg-gray-200">
+                  또는
+                </p>
+                <SocialLoginButtons disabled={loading} onError={setErrorMessage} />
+              </div>
+            )}
 
             {mode !== "signup" && (
               <button
