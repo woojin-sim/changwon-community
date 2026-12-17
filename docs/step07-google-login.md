@@ -67,7 +67,7 @@
 
 - **원인 정리(`401 invalid_client`)**: 시험 중 로컬 인증 서버에 더미 클라이언트가 남아 있었다. 실제 값을 `supabase/.env` 에 넣은 뒤 스택을 다시 시작하자 컨테이너 값이 `.env` 와 일치(SHA-256 지문·길이 비교, 값 미출력)했고 Google 이 클라이언트를 인식했다. 그 전에 실제 값이 `supabase/.env.example` 에도 저장되어 있어 빈 자리표시자로 되돌렸다(예시 파일은 Git 추적 예외 대상이므로 **실제 값 금지**).
 - **DB 확인(로컬, 개인정보 미출력)**: `auth.users` 1 · Google `identities` 1 · `profiles` 1(`active`, 닉네임 설정됨) · 고아 프로필 0 · 프로필 없는 회원 0 · 중복 프로필 0 · 세션 1 · 관리자 역할·감사 기록 0.
-- **화면 확인(운영자)**: 닉네임 안내 문구에 60일 정책 반영(`src/app/profile-setup/page.tsx`: 변경 기능은 STEP 10 에서 열리기 전까지 변경 차단 유지), `Google로 시작하기` 버튼에 Google 4색 G 로고 적용(`src/components/SocialLoginButtons.tsx`), 로그아웃·세션 처리 정상.
+- **화면 확인 범위**: 운영자는 실제 Google 인증·닉네임 설정·로그인 성공을 확인했다. 닉네임 안내 문구의 60일 정책은 코드(`src/app/profile-setup/page.tsx`)에 반영했고(변경 기능은 STEP 10 에서 열리기 전까지 변경 차단 유지), `Google로 시작하기` 버튼의 Google 4색 G 로고(`src/components/SocialLoginButtons.tsx`)는 브라우저에서 표시를 확인했다. **로그아웃과 로그아웃 후 세션 처리는 이번에 실제로 확인하지 않았다(NOT_TESTED, 후속 확인 대상)**.
 - **시험 후 정리**: 로컬 시험 회원만 삭제(회원·신원·세션·토큰·프로필 0건 확인), `[auth.external.google]` 을 `enabled = false` 로 복구하고 스택을 재시작해 컨테이너 `GOTRUE_EXTERNAL_GOOGLE_ENABLED=false` 와 Google 인증 요청 400 을 확인했다. `supabase/.env` 의 실제 값은 보존(Git 제외·미추적), 실제 값이 Git 추적·미추적 파일 어디에도 없음을 확인했다. 운영 Supabase·원격 데이터는 변경하지 않았다.
 - **다시 시험할 때**: `supabase/.env` 값은 그대로 두고 `config.toml` 의 Google `enabled = true` → 스택 재시작 → 시험 → `false` 복구.
 
@@ -80,7 +80,7 @@
 
 ## 6. NOT_TESTED / 후속
 
-- ~~실제 Google 계정으로 동의 → 콜백 → 세션 전체 흐름~~ → **로컬에서 성공(5-1)**. 운영 도메인 기준(운영 Supabase 콜백) 로그인은 도메인 확정 후 NOT_TESTED.
+- ~~실제 Google 계정으로 동의 → 콜백 → 세션 전체 흐름~~ → **로컬에서 로그인·닉네임 설정까지 성공(5-1)**. **로그아웃·로그아웃 후 세션 처리의 실제 확인은 NOT_TESTED**(후속). 운영 도메인 기준(운영 Supabase 콜백) 로그인은 도메인 확정 후 NOT_TESTED.
 - 운영 Supabase 의 Google 공급자 설정 상태(원격 Auth 설정은 변경·조회하지 않음).
 - 모바일 실기기·실제 브라우저 쿠키 정책(서드파티·시크릿 모드) 차이.
 - Google `prompt=select_account` 동작과 동의 화면 문구는 실제 Google 에서만 확인 가능.

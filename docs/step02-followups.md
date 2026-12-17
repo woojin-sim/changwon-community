@@ -83,8 +83,9 @@ STEP 02 에서 MIDHIGH 전용 기능(교사 인증·익명·교사 전용)의 �
 
 ## STEP 07 기록과 인계 (2026-12-16, Google 로그인 구현·로컬 검증)
 - 처리: Google OAuth(PKCE)·공통 콜백(`/auth/callback`)·소셜 공급자 등록부·`Google로 시작하기` 버튼(`docs/step07-google-login.md`). 신규 마이그레이션 없음, STEP 05·06 SQL 무변경, 원격 Auth 설정·데이터 무변경. 카카오(STEP 08)·네이버(STEP 09)는 선행 구현하지 않았다(등록부에 항목 추가로 확장).
-- **STEP 07 완료 (2026-12-17)**: 운영자가 Google Cloud OAuth 클라이언트·운영 Supabase Google 공급자를 설정했고, 로컬에서 실제 Google 로그인·닉네임 설정·로그아웃이 성공했다(기록·정리 내역: `docs/step07-google-login.md` 5-1). 로컬 시험 회원 정리·`enabled = false` 복구 완료. 운영 도메인 확정 후 Redirect URL 등록과 운영 도메인 기준 로그인은 NOT_TESTED 로 남는다(절차: 4절).
-- **STEP 08 인계**: 공급자 등록부 항목 추가 + 카카오 설정·이메일 미제공 신원 처리(`docs/step07-google-login.md` 5-2). 계정 연결 정책은 STEP 10.
+- **STEP 07 완료 (2026-12-17)**: 운영자가 Google Cloud OAuth 클라이언트·운영 Supabase Google 공급자를 설정했고, 로컬에서 실제 Google 로그인·닉네임 설정이 성공했다(로그아웃은 실제 확인 전이라 NOT_TESTED 로 남긴다)(기록·정리 내역: `docs/step07-google-login.md` 5-1). 로컬 시험 회원 정리·`enabled = false` 복구 완료. 운영 도메인 확정 후 Redirect URL 등록과 운영 도메인 기준 로그인은 NOT_TESTED 로 남는다(절차: 4절).
+- **STEP 08 인계**: 공급자 등록부 항목 추가 + 카카오 설정·이메일 미제공 신원 처리(`docs/step07-google-login.md` 5-2). 계정 연결·이메일 인증 필수·자체 이메일 로그인 등 최신 회원 정책은 `docs/requirements.md` '회원 가입·로그인 정책'을 따르며 구현·검증은 STEP 10.
+- **후속 확인(NOT_TESTED 보존)**: 로그아웃·로그아웃 후 세션 처리 실제 확인, 운영 도메인 기준 로그인, 모바일 실기기 쿠키 동작.
 - **자격증명 관리 교훈**: `supabase/.env.example` 은 Git 추적 예외 대상이므로 실제 값을 넣지 않는다(빈 자리표시자 유지). 실제 값은 Git 제외 `supabase/.env` 에만 둔다.
 - **STEP 10 이관**: 계정 연결 정책(같은 검증 이메일 자동 연결·미검증 이메일 선점 위험·이메일 가입 계정과의 관계), 최종 회원가입 방식, 이메일 로그인 유지 여부. 앱 코드는 이메일로 계정을 합치지 않는다.
 - 같은 호스트 유지: 콜백은 상대 경로로만 이동한다. 운영 도메인 확정 시 Site URL·Redirect URL 은 정확한 `/auth/callback` 주소만 등록한다.
