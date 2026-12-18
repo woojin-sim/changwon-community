@@ -154,6 +154,12 @@ try {
   res = await callback('?error=server_error&error_code=unexpected_failure');
   check('콜백: 공급자 일반 오류 → 실패 안내 코드', /\/auth\?error=oauth_failed$/.test(res.location), res.location);
 
+  res = await callback('?error=access_denied&error_code=provider_email_needs_verification&error_description=Unverified+email+with+kakao&next=%2Fboard');
+  check('콜백: 미검증 이메일 거부 → 전용 안내 코드, 공급자 문구 미반사, 세션 없음', /^\/auth\?error=oauth_email_unverified&next=%2Fboard$/.test(res.location) && !/kakao|Unverified\+/i.test(res.location) && !hasLiveSessionCookie(res.setCookies), res.location);
+
+  res = await callback('?error=server_error&error_code=unexpected_failure&error_description=Error+getting+user+email+from+external+provider');
+  check('콜백: 이메일 미제공 거부 → 전용 안내 코드, 공급자 문구 미반사', /\/auth\?error=oauth_email_required$/.test(res.location) && !/getting|external/i.test(res.location), res.location);
+
   res = await callback('?code=this-is-not-a-valid-code');
   check('콜백: 잘못된 인증 코드 → 교환 실패, 세션 없음', /\/auth\?error=oauth_failed$/.test(res.location) && !hasLiveSessionCookie(res.setCookies), res.location);
 

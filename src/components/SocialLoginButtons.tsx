@@ -18,6 +18,25 @@ function GoogleLogo() {
   );
 }
 
+// 카카오 로그인 심볼(말풍선). 카카오 디자인 가이드: 컨테이너 #FEE500(radius 12px), 심볼 #000000, 레이블 #000000 85%.
+// 이 SVG 는 공식 리소스(카카오디벨로퍼스 [도구] > [리소스 다운로드])가 아니라 직접 그린 임시 형상이므로 출시 전 공식 심볼로 교체해야 한다(docs/step08-kakao-login.md).
+function KakaoLogo() {
+  return (
+    <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 18 18">
+      <path
+        fill="#000"
+        d="M9 1C4.03 1 0 4.13 0 7.99c0 2.5 1.65 4.69 4.13 5.93l-.84 3.07c-.07.27.23.48.46.33l3.65-2.42c.52.07 1.06.11 1.6.11 4.97 0 9-3.13 9-6.99S13.97 1 9 1z"
+      />
+    </svg>
+  );
+}
+
+const BUTTON_BASE = "flex w-full items-center justify-center gap-3 rounded-xl border py-3.5 font-semibold disabled:opacity-50";
+const BUTTON_STYLE: Record<SocialProviderId, string> = {
+  google: "border-gray-300 bg-white text-gray-800 hover:bg-gray-50",
+  kakao: "border-[#FEE500] bg-[#FEE500] text-black/85 hover:brightness-95",
+};
+
 // 소셜 로그인 버튼 묶음. 등록부에 있는(구현 완료된) 공급자만 보여 준다.
 // 한 번 누르면 공급자 화면으로 이동할 때까지 모든 버튼을 잠가 중복 요청을 막는다. 뒤로 가기로 돌아오면(bfcache) 다시 풀어 준다.
 export default function SocialLoginButtons({
@@ -49,10 +68,14 @@ export default function SocialLoginButtons({
     // 복귀 경로는 클릭 시점의 주소에서 읽고 sanitizeNext 로 정리한다(외부 주소는 "/" 로 대체).
     const next = sanitizeNext(new URLSearchParams(window.location.search).get("next"));
     const started = await startSocialLogin(createClient(), providerId, next);
-    if (!started) {
+    if (started !== "started") {
       lock.current = false;
       setStarting(null);
-      onError("로그인을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      onError(
+        started === "unavailable"
+          ? "현재 이용할 수 없는 로그인 방식입니다. 다른 방법으로 로그인해 주세요."
+          : "로그인을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      );
     }
   }
 
@@ -65,9 +88,10 @@ export default function SocialLoginButtons({
           onClick={() => handleClick(provider.id)}
           disabled={disabled || starting !== null}
           aria-busy={starting === provider.id}
-          className="flex w-full items-center justify-center gap-3 rounded-xl border border-gray-300 bg-white py-3.5 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+          className={`${BUTTON_BASE} ${BUTTON_STYLE[provider.id]}`}
         >
           {provider.id === "google" && <GoogleLogo />}
+          {provider.id === "kakao" && <KakaoLogo />}
           {starting === provider.id ? "이동 중..." : `${provider.label}로 시작하기`}
         </button>
       ))}

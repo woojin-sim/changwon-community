@@ -91,6 +91,15 @@ STEP 02 에서 MIDHIGH 전용 기능(교사 인증·익명·교사 전용)의 �
 - 같은 호스트 유지: 콜백은 상대 경로로만 이동한다. 운영 도메인 확정 시 Site URL·Redirect URL 은 정확한 `/auth/callback` 주소만 등록한다.
 - 로컬 `supabase/config.toml` 의 `[auth.external.google]` 은 기본 `enabled = false`(실제 시험 시에만 `supabase/.env` 값과 함께 켬). 로컬 CLI 의 postgrest 이미지 태그 불일치(`supabase/.temp/rest-version`)는 로컬 캐시 문제로 저장소 변경이 아니다.
 
+## STEP 08 기록과 인계 (2026-12-18, 카카오 로그인 개발 완료 · 실제 로그인 NOT_TESTED)
+- 처리: 카카오 공급자 등록·버튼·이메일 거부 고정 오류 코드·로컬 설정(`docs/step08-kakao-login.md`). 신규 마이그레이션 없음, STEP 05·06 SQL 무변경, 원격 Auth 설정·데이터 무변경, 네이버(STEP 09)·계정 연결 정책(STEP 10) 선행 구현 없음.
+- **핵심 발견(실측)**: Supabase Auth(gotrue v2.199.0)는 **이메일 확인(Confirm email)이 꺼져 있으면** 카카오의 미검증 이메일을 기존 같은 이메일 계정에 연결하고 세션을 발급한다(계정 탈취 가능). 확인이 켜져 있으면 거부한다. 운영(원격)은 `mailer_autoconfirm=false` 로 안전한 구성(읽기 전용 공개 설정 조회). 로컬 `enable_confirmations=false` 기본값에서는 카카오를 켜지 않고, 시험 시에만 `true` 로 바꿔 시험 후 원복한다.
+- **운영자 선행 작업**: 카카오 비즈 앱 전환(이메일 동의항목), Supabase 운영 Kakao 공급자 설정(Allow users without an email OFF, Confirm email ON 확인) — 절차는 `docs/step08-kakao-login.md` 3절. 원격 공급자는 현재 `kakao: false`.
+- **NOT_TESTED 보존 → STEP 48 필수 검증 이관(정식 출시 금지 조건)**: 실제 카카오 로그인·로그아웃·재로그인, 운영 도메인 로그인, 모바일 실기기, 카카오 공식 심볼·레이블 적용(공식 에셋은 콘솔 [도구] > [리소스 다운로드] 에서 받아 교체 — 현재 심볼은 직접 그린 임시 SVG). 실제 시험 시도는 로컬 Auth 컨테이너의 TLS 검증 실패(`kauth.kakao.com` 인증서가 네트워크 TLS 검사 인증서 `GNE_CERT` 로 발급, 로그: `x509: certificate signed by unknown authority`)로 중단했고 운영자가 연기를 승인했다. TLS 검증 완화·인증서 추가는 하지 않았다. 상세·로그 근거는 `docs/step08-kakao-login.md` 6절. 시험은 TLS 검사가 없는 네트워크에서 한다.
+- **동의항목 최소화(STEP 10)**: Supabase Auth 는 카카오 scope 를 `account_email profile_image profile_nickname` 로 고정해 이메일만 요청할 수 없다(소스 확인). 앱은 공급자 닉네임·프로필 사진을 `profiles` 로 복제하지 않는다. 이메일만 받는 방식은 별도 OIDC 등을 STEP 10 에서 검토한다.
+- **STEP 10 이관**: 이메일 미제공·미검증 신원의 대체 인증 흐름, 미확인 회원 행(미검증 이메일 거부 시 생성·확인 메일 발송) 정리, 수동 연결, 계정 연결 최종 정책.
+- 로컬·운영 환경 분리 과제: 로컬 `enable_confirmations` 를 운영(Confirm email ON)과 맞춰 `true` 로 변경했다(2026-12-18, 카카오 미검증 이메일 연결 차단). 기존 로컬 테스트는 관리자 API(`email_confirm: true`)로 회원을 만들어 호환된다.
+
 ## STEP 05-2 최종 검수 후속 기록
 검증 결과는 `docs/database-test-plan.md`. 아래는 후속 STEP 에서 처리할 항목이다.
 - **서버 측 관리자 세션·수행 주체 검증 (STEP 06~10, 40)**: 서버 키(service_role)는 유효한 활성 최고 관리자 uuid 를 `granted_by`/`revoked_by` 에 쓸 수 있고 DB 는 실제 요청자를 확인하지 못한다. 서버 코드가 로그인 세션을 검증해 수행 주체를 정한 뒤에만 호출하도록 설계한다. 서버 키는 서버 환경에만 둔다.

@@ -13,11 +13,12 @@ import { ENABLED_SOCIAL_PROVIDERS, SOCIAL_PROVIDERS, isSocialProviderId } from '
 
 const params = (query) => new URLSearchParams(query);
 
-test('소셜 공급자 목록은 STEP 07 시점에 Google 하나뿐이다(카카오·네이버 선행 활성화 금지)', () => {
-  assert.deepEqual(Object.keys(SOCIAL_PROVIDERS), ['google']);
-  assert.equal(ENABLED_SOCIAL_PROVIDERS.length, 1);
+test('소셜 공급자 목록은 Google·카카오뿐이다(네이버·Apple 등 선행 활성화 금지)', () => {
+  assert.deepEqual(Object.keys(SOCIAL_PROVIDERS), ['google', 'kakao']);
+  assert.equal(ENABLED_SOCIAL_PROVIDERS.length, 2);
   assert.equal(isSocialProviderId('google'), true);
-  for (const other of ['kakao', 'naver', 'apple', '', null, undefined, 'constructor', '__proto__']) assert.equal(isSocialProviderId(other), false);
+  assert.equal(isSocialProviderId('kakao'), true);
+  for (const other of ['naver', 'apple', '', null, undefined, 'constructor', '__proto__']) assert.equal(isSocialProviderId(other), false);
 });
 
 test('공급자 오류는 고정 코드로만 바뀐다(취소와 일반 실패 구분)', () => {
