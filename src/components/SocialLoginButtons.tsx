@@ -31,10 +31,20 @@ function KakaoLogo() {
   );
 }
 
+// 네이버 공식 N 로고(네이버 로그인 BI 아이콘형 H56 이미지에서 N 영역만 비율 변경 없이 잘라 낸 것). 가이드: N 은 18px 이상, 형태 변경·다른 도형과 조합 금지.
+function NaverLogo() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- 20px 고정 크기 정적 로고라 next/image 최적화가 필요 없다.
+    <img src="/auth/naver-n.png" alt="" aria-hidden="true" width={20} height={20} />
+  );
+}
+
 const BUTTON_BASE = "flex w-full items-center justify-center gap-3 rounded-xl border py-3.5 font-semibold disabled:opacity-50";
 const BUTTON_STYLE: Record<SocialProviderId, string> = {
   google: "border-gray-300 bg-white text-gray-800 hover:bg-gray-50",
   kakao: "border-[#FEE500] bg-[#FEE500] text-black/85 hover:brightness-95",
+  // 네이버 지정 녹색 #03A94D(변경 금지), 흰색 레이블.
+  naver: "border-[#03A94D] bg-[#03A94D] text-white hover:brightness-95",
 };
 
 // 소셜 로그인 버튼 묶음. 등록부에 있는(구현 완료된) 공급자만 보여 준다.
@@ -92,6 +102,7 @@ export default function SocialLoginButtons({
         >
           {provider.id === "google" && <GoogleLogo />}
           {provider.id === "kakao" && <KakaoLogo />}
+          {provider.id === "naver" && <NaverLogo />}
           {starting === provider.id ? "이동 중..." : `${provider.label}로 시작하기`}
         </button>
       ))}

@@ -100,6 +100,15 @@ STEP 02 에서 MIDHIGH 전용 기능(교사 인증·익명·교사 전용)의 �
 - **STEP 10 이관**: 이메일 미제공·미검증 신원의 대체 인증 흐름, 미확인 회원 행(미검증 이메일 거부 시 생성·확인 메일 발송) 정리, 수동 연결, 계정 연결 최종 정책.
 - 로컬·운영 환경 분리 과제: 로컬 `enable_confirmations` 를 운영(Confirm email ON)과 맞춰 `true` 로 변경했다(2026-12-18, 카카오 미검증 이메일 연결 차단). 기존 로컬 테스트는 관리자 API(`email_confirm: true`)로 회원을 만들어 호환된다.
 
+## STEP 09 기록과 인계 (2026-12-18, 네이버 로그인 개발 완료 · 실제 로그인·공급자 활성화 NOT_TESTED)
+- 처리: 네이버 공급자 등록(`custom:naver`)·공식 N 로고 버튼·사용자 정의 공급자 사전 확인·UserInfo 중계 Edge Function `supabase/functions/naver-userinfo`(`docs/step09-naver-login.md`). 신규 마이그레이션 없음, STEP 05·06 SQL 무변경, 원격 Auth 설정·데이터·함수 배포 무변경, STEP 10 선행 구현 없음.
+- **핵심 발견(소스 근거)**: Supabase 공식 사용자 정의 공급자(gotrue v2.199.0)는 UserInfo 를 평면 구조로만 읽는다. 네이버는 `response.id`/`response.email` 중첩 구조라 단독으로는 `sub` 를 얻지 못해 비호환. 임의 JWT·이메일 강제 병합 없이 **무상태 중계**(고정 네이버 주소·토큰 검증·`email_verified:false`·최소 수집)로 해결했다. 로컬에서는 사용자 정의 공급자가 HTTPS·공개 호스트만 허용해 e2e 불가(NOT_TESTED).
+- **운영자 선행 작업(보류 중 — 활성화 준비 시점에 별도 승인 후 진행)**: 네이버 개발자센터 앱 등록(제공 정보는 이메일만, Callback URL=Supabase `/auth/v1/callback`, 시험 계정 멤버 등록), 중계 함수 원격 배포 승인, 원격 `custom:naver` 공급자를 **비활성 상태로** 등록 — 절차는 `docs/step09-naver-login.md` 3절. 활성화는 5절 조건 확인 후에만.
+- **NOT_TESTED 보존 → STEP 48 필수 검증 이관(정식 출시 금지 조건)**: 실제 네이버 로그인·로그아웃·재로그인, 이메일 미검증 처리(`custom:` 경로), 중계 함수 원격 동작, 토큰 발급 `state`·프로필 API 헤더 요건. 로컬 시도 전 TLS 사전 점검에서 `nid.naver.com`·`openapi.naver.com` 인증서가 `GNE_CERT` 로 발급되어 컨테이너 검증 실패(`certificate verify failed`, 각 1회·재시도 없음) — 카카오와 같은 원인. TLS 검증 완화·인증서 추가는 하지 않았다. 시험은 TLS 검사가 없는 네트워크에서 한다.
+- **STEP 10 이관**: 네이버 이메일의 자체 이메일 인증 연계(중계는 항상 `email_verified:false`), 이메일 미제공·미검증 대체 흐름, 미확인 회원 행 정리, 계정 연결 최종 정책.
+- 중계 함수는 공개 URL(`verify_jwt=false`)이다. 호출량 제한·요청 검증·토큰 보호는 **공급자 활성화 전에 배포본 기준으로 검증**한다(`step09-naver-login.md` 5절 6번). 호출량 제한은 NOT_TESTED, 추가 점검은 STEP 46.
+- **확정 방침(2026-12-18)**: 네이버 공급자는 비활성 유지, 네이버 개발자센터 등록·원격 함수 배포는 보류. 이메일 검증·안전한 계정 연결은 **STEP 10 필수 구현 항목**, 실제 네이버 로그인·로그아웃·재로그인·중복 계정 검증은 **STEP 48 필수 출시 조건**이다. 네이버 실제 로그인 성공 또는 전체 연동 검증 완료로 보지 않는다.
+
 ## STEP 05-2 최종 검수 후속 기록
 검증 결과는 `docs/database-test-plan.md`. 아래는 후속 STEP 에서 처리할 항목이다.
 - **서버 측 관리자 세션·수행 주체 검증 (STEP 06~10, 40)**: 서버 키(service_role)는 유효한 활성 최고 관리자 uuid 를 `granted_by`/`revoked_by` 에 쓸 수 있고 DB 는 실제 요청자를 확인하지 못한다. 서버 코드가 로그인 세션을 검증해 수행 주체를 정한 뒤에만 호출하도록 설계한다. 서버 키는 서버 환경에만 둔다.

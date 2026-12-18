@@ -83,7 +83,7 @@
 - 최종 계정 연결·통합 계정 관리 정책(STEP 10).
 
 ## 5. 후속 과제
-- STEP 09 네이버: 등록부 항목 추가 + 네이버는 Supabase 기본 공급자가 아니므로 커스텀 OIDC/별도 처리 방식을 먼저 조사한다.
+- STEP 09 네이버: **완료(2026-12-18)** — 공식 `custom:naver` 는 중첩 응답과 비호환이라 UserInfo 중계 Edge Function 으로 해결했다. 상세는 `docs/step09-naver-login.md`.
 - STEP 10: 이메일 미제공·미검증 신원의 대체 인증(추가 이메일 인증) 흐름, 미확인 회원 행 정리, 수동 연결.
 - 로컬 `enable_confirmations` 는 운영(Confirm email ON)과 맞춰 `true` 로 변경했다(2026-12-18).
 - **동의항목 최소화(STEP 10 검토)**: 현재 Supabase Auth(`v2.199.0` 공식 소스 `kakao.go`)는 요청 scope 를 `account_email profile_image profile_nickname` 로 **고정**하고, 클라이언트 `scopes` 는 추가만 가능하다. 따라서 `account_email` 만 요청할 수 없다. 카카오 콘솔에서 닉네임·프로필 사진을 선택 동의로 두면 사용자가 거부할 수 있다. 완전한 최소 수집이 필요하면 별도 OIDC 방식을 검토한다. 앱은 소셜 공급자의 닉네임·프로필 사진을 `profiles` 로 복제하지 않는다(닉네임은 앱 온보딩에서 직접 설정, `scripts/step08.test.mjs` 가 `src/` 의 복제 코드 유입을 감시). 공급자 값은 Supabase Auth 내부(`auth.users`)에만 남는다.

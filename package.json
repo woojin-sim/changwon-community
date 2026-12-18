@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test scripts/db-migrate.test.mjs scripts/step06.test.mjs scripts/step07.test.mjs scripts/step08.test.mjs",
+    "test": "node --test scripts/db-migrate.test.mjs scripts/step06.test.mjs scripts/step07.test.mjs scripts/step08.test.mjs scripts/step09.test.mjs",
     "db:new": "node scripts/db/migrate.mjs new",
     "db:lint": "node scripts/db/migrate.mjs lint",
     "db:status": "node scripts/db/migrate.mjs status",

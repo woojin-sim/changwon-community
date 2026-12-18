@@ -1,5 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SOCIAL_PROVIDERS, isProviderAvailable, isSocialProviderId, type SocialProviderId } from "@/lib/auth/socialProviders";
+import {
+  SOCIAL_PROVIDERS,
+  isAuthorizeProbeAvailable,
+  isCustomSupabaseProvider,
+  isProviderAvailable,
+  isSocialProviderId,
+  type SocialProviderId,
+} from "@/lib/auth/socialProviders";
 import { withNext } from "@/lib/safeNext";
 
 // 브라우저에서 소셜 로그인을 시작한다(PKCE: code verifier 는 @supabase/ssr 브라우저 클라이언트가 쿠키에 보관).
@@ -26,10 +33,24 @@ export async function startSocialLogin(supabase: SupabaseClient, providerId: Soc
   }
 }
 
+async function isCustomProviderConfigured(url: string, key: string, supabaseProvider: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${url}/auth/v1/authorize?provider=${encodeURIComponent(supabaseProvider)}`, {
+      headers: { apikey: key },
+      redirect: "manual",
+      cache: "no-store",
+    });
+    return isAuthorizeProbeAvailable(res);
+  } catch {
+    return true;
+  }
+}
+
 async function isProviderEnabledOnServer(supabaseProvider: string): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return true;
+  if (isCustomSupabaseProvider(supabaseProvider)) return isCustomProviderConfigured(url, key, supabaseProvider);
   try {
     const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, cache: "no-store" });
     if (!res.ok) return true;

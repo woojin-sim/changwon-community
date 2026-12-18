@@ -14,7 +14,7 @@
 
 | 파일 | 역할 |
 | --- | --- |
-| `src/lib/auth/socialProviders.ts` | 공급자 등록부. `google`·`kakao`(STEP 08). 네이버는 STEP 09 에서 항목 추가 + 로컬/원격 설정으로 활성화(구현 전에는 버튼이 생기지 않음) |
+| `src/lib/auth/socialProviders.ts` | 공급자 등록부. `google`·`kakao`(STEP 08)·`naver`(STEP 09, `custom:naver`, `docs/step09-naver-login.md`) |
 | `src/lib/auth/socialLogin.ts` | 공급자 공통 시작 함수(클라이언트) |
 | `src/lib/auth/oauthCallback.ts` | 콜백 판정·오류 코드·이동 경로 순수 함수(공용·단위 시험 대상) |
 | `src/app/auth/callback/route.ts` | 공급자 공통 콜백(코드 교환·프로필 보장·정지 차단) |

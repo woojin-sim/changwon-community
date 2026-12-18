@@ -430,6 +430,12 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# 네이버 UserInfo 중계(STEP 09). GoTrue 가 네이버 토큰을 Bearer 로 보내므로 Supabase JWT 검증을 끈다.
+# 함수 안에서 토큰 형식과 네이버 응답을 직접 검증하며, 호출 대상은 네이버 프로필 API 한 곳으로 고정되어 있다.
+[functions.naver-userinfo]
+enabled = true
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
